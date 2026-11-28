@@ -6,6 +6,7 @@ import '../providers/audio_provider.dart';
 import '../core/services/curated_tracks.dart';
 import '../core/services/track_metadata_store.dart';
 import '../core/services/blend_playlist_service.dart';
+import '../core/services/playlist_import_service.dart';
 import '../providers/auth_provider.dart';
 import '../features/music/models/music_models.dart';
 import '../widgets/generated_cover_art.dart';
@@ -171,6 +172,56 @@ class LibraryScreen extends StatelessWidget {
                       ),
                     ),
                     const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white70, size: 16),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 10),
+
+            // Import Tracklist Card (Echo-Music inspired fuzzy matcher)
+            GestureDetector(
+              onTap: () {
+                HapticFeedback.lightImpact();
+                _showImportTracklistSheet(context, audioProvider);
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.surface1.withValues(alpha: 0.75),
+                  borderRadius: AppRadii.borderMedium,
+                  border: Border.all(color: AppColors.surface2),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySoft.withValues(alpha: 0.16),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.playlist_add_check_rounded, color: AppColors.primarySoft, size: 20),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Import Tracklist',
+                            style: AppTextStyles.bodyMedium.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            'Paste song names to build a playlist automatically',
+                            style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.arrow_forward_ios_rounded, color: AppColors.iconIdle, size: 14),
                   ],
                 ),
               ),
@@ -910,6 +961,144 @@ class LibraryScreen extends StatelessWidget {
                               child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
                             )
                           : const Text('Generate & Play Blend', style: TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showImportTracklistSheet(BuildContext context, AudioProvider audioProvider) {
+    final nameCtrl = TextEditingController(text: 'Imported Mix');
+    final tracksCtrl = TextEditingController();
+    bool isImporting = false;
+    String? errorMsg;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface1,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 20,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Import Tracklist', style: AppTextStyles.h2),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Paste one song per line (e.g. "Kesariya - Arijit Singh"). Swarva will match and save them.',
+                    style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: nameCtrl,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      labelText: 'Playlist Name',
+                      labelStyle: const TextStyle(color: AppColors.textSecondary),
+                      filled: true,
+                      fillColor: AppColors.surface2,
+                      border: OutlineInputBorder(
+                        borderRadius: AppRadii.borderMedium,
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: tracksCtrl,
+                    maxLines: 5,
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    decoration: InputDecoration(
+                      hintText: '1. Blinding Lights - The Weeknd\n2. Channa Mereya - Arijit Singh\n3. Tum Hi Ho',
+                      hintStyle: TextStyle(color: AppColors.textSecondary.withValues(alpha: 0.7), fontSize: 12),
+                      filled: true,
+                      fillColor: AppColors.surface2,
+                      border: OutlineInputBorder(
+                        borderRadius: AppRadii.borderMedium,
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                  if (errorMsg != null) ...[
+                    const SizedBox(height: 8),
+                    Text(errorMsg!, style: const TextStyle(color: Color(0xFFFF8FA3), fontSize: 12)),
+                  ],
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primarySoft,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: AppRadii.borderMedium),
+                      ),
+                      onPressed: isImporting
+                          ? null
+                          : () async {
+                              final playlistName = nameCtrl.text.trim().isEmpty ? 'Imported Mix' : nameCtrl.text.trim();
+                              if (PlaylistImportService.parseTracklistLines(tracksCtrl.text).isEmpty) {
+                                setSheetState(() => errorMsg = 'Paste at least one song title.');
+                                return;
+                              }
+                              setSheetState(() {
+                                isImporting = true;
+                                errorMsg = null;
+                              });
+                              try {
+                                final matched = await PlaylistImportService.importTracklist(
+                                  musicService: audioProvider.musicService,
+                                  rawText: tracksCtrl.text,
+                                );
+                                if (matched.isEmpty) {
+                                  setSheetState(() {
+                                    isImporting = false;
+                                    errorMsg = 'No matching tracks found. Try clearer titles.';
+                                  });
+                                  return;
+                                }
+                                await audioProvider.createPlaylist(playlistName);
+                                for (final t in matched) {
+                                  await audioProvider.addTrackToPlaylist(playlistName, t);
+                                }
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                await audioProvider.playTrack(matched.first, matched);
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('Imported ${matched.length} tracks into "$playlistName"')),
+                                  );
+                                }
+                              } catch (e) {
+                                setSheetState(() {
+                                  isImporting = false;
+                                  errorMsg = 'Import failed: $e';
+                                });
+                              }
+                            },
+                      child: isImporting
+                          ? const SizedBox(
+                              height: 18,
+                              width: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                            )
+                          : const Text('Match & Create Playlist', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ),
                 ],

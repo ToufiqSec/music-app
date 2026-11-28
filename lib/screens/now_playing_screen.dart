@@ -18,6 +18,16 @@ import '../theme/app_radii.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/cascading_artwork.dart';
 
+/// Player visual layout styles inspired by Echo-Music's multi-layout switcher.
+enum PlayerLayout {
+  twilight('Twilight Classic'),
+  appleGlass('Apple Glass'),
+  minimal('Minimal Focus');
+
+  final String label;
+  const PlayerLayout(this.label);
+}
+
 /// Premium Spotify-style Full-Screen Now Playing Screen
 /// Incorporates dynamic artwork color palette, 10-section layout,
 /// synced lyrics card, sticky mini header, and artist exploration.
@@ -29,6 +39,7 @@ class NowPlayingScreen extends StatefulWidget {
 }
 
 class _NowPlayingScreenState extends State<NowPlayingScreen> {
+  static PlayerLayout _preferredLayout = PlayerLayout.twilight;
   final ScrollController _scrollController = ScrollController();
   bool _showMiniHeader = false;
   bool _bioExpanded = false;
@@ -247,9 +258,11 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                         ],
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(26),
+                        borderRadius: BorderRadius.circular(
+                          _preferredLayout == PlayerLayout.minimal ? 14 : 26,
+                        ),
                         child: Transform.scale(
-                          scale: 1.08,
+                          scale: _preferredLayout == PlayerLayout.appleGlass ? 1.0 : 1.08,
                           child: CascadingArtwork(
                             key: ValueKey('hero_art_${track.id}'),
                             trackId: track.id,
@@ -1657,6 +1670,33 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                 leading: const Icon(Icons.high_quality_rounded, color: Color(0xFF1DB954)),
                 title: const Text('Audio Quality: Ultra Lossless (320 kbps)', style: TextStyle(color: Colors.white)),
                 subtitle: const Text('Direct Master Stream • Pure CD Quality', style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 12)),
+              ),
+              ListTile(
+                leading: const Icon(Icons.style_rounded, color: Colors.white70),
+                title: Text('Player Layout: ${_preferredLayout.label}', style: const TextStyle(color: Colors.white)),
+                subtitle: const Text('Tap to cycle Twilight / Apple Glass / Minimal', style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 12)),
+                onTap: () {
+                  final nextIdx = (_preferredLayout.index + 1) % PlayerLayout.values.length;
+                  setState(() {
+                    _preferredLayout = PlayerLayout.values[nextIdx];
+                  });
+                  Navigator.pop(context);
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  audioProvider.sponsorSkipEnabled ? Icons.fast_forward_rounded : Icons.fast_forward_outlined,
+                  color: audioProvider.sponsorSkipEnabled ? const Color(0xFF1DB954) : Colors.white70,
+                ),
+                title: Text(
+                  'Skip Non-Music Intros: ${audioProvider.sponsorSkipEnabled ? "ON" : "OFF"}',
+                  style: const TextStyle(color: Colors.white),
+                ),
+                subtitle: const Text('Auto-skip YouTube video intros via SponsorBlock', style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 12)),
+                onTap: () {
+                  audioProvider.toggleSponsorSkip();
+                  Navigator.pop(context);
+                },
               ),
             ],
           ),

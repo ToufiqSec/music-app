@@ -3,6 +3,8 @@ import 'package:music_app/core/services/artwork_resolver.dart';
 import 'package:music_app/core/services/blend_playlist_service.dart';
 import 'package:music_app/core/services/mood_recommendation_engine.dart';
 import 'package:music_app/core/services/playback_resolver.dart';
+import 'package:music_app/core/services/playlist_import_service.dart';
+import 'package:music_app/core/services/sponsor_block_service.dart';
 import 'package:music_app/core/services/supabase_service.dart';
 import 'package:music_app/core/services/taste_engine.dart';
 import 'package:music_app/features/music/models/music_models.dart';
@@ -169,6 +171,33 @@ void main() {
       expect(yt.sourceProvider, 'YouTube');
       expect(yt.isLikelyPlayable, isTrue);
       expect(webpage.isLikelyPlayable, isFalse);
+    });
+  });
+
+  group('Echo-inspired services', () {
+    test('PlaylistImportService parses numbered tracklists and scores matches', () {
+      final lines = PlaylistImportService.parseTracklistLines(
+        '1. Blinding Lights - The Weeknd\n02) Kesariya - Arijit Singh\n\n',
+      );
+      expect(lines, ['Blinding Lights - The Weeknd', 'Kesariya - Arijit Singh']);
+
+      const candidate = YoutubeTrack(
+        id: '1',
+        title: 'Blinding Lights',
+        artist: 'The Weeknd',
+        durationSeconds: 200,
+      );
+      expect(PlaylistImportService.scoreMatch('Blinding Lights - The Weeknd', candidate), greaterThan(0.8));
+    });
+
+    test('SkipSegment detects position inside non-music range', () {
+      const seg = SkipSegment(
+        start: Duration(seconds: 5),
+        end: Duration(seconds: 18),
+        category: 'music_offtopic',
+      );
+      expect(seg.contains(const Duration(seconds: 10)), isTrue);
+      expect(seg.contains(const Duration(seconds: 20)), isFalse);
     });
   });
 }

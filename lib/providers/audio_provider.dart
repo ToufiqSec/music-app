@@ -14,6 +14,8 @@ import '../widgets/generated_cover_art.dart';
 import '../services/audio_handler.dart';
 import '../core/services/playback_resolver.dart';
 import '../core/services/playback_transition_controller.dart';
+import '../core/services/music_repository.dart';
+import '../core/services/sponsor_block_service.dart';
 
 enum RepeatMode { off, all, one }
 
@@ -22,6 +24,11 @@ class AudioProvider extends ChangeNotifier {
   final YoutubeMusicService _musicService = YoutubeMusicService();
   final PlaybackTransitionController _transitionController = PlaybackTransitionController();
   late final RelatedTracksEngine _relatedEngine;
+  late final MusicRepository _repository = MusicRepository(_musicService);
+
+  bool _sponsorSkipEnabled = true;
+  List<SkipSegment> _activeSkipSegments = const [];
+  String? _lastSkippedSegmentKey;
 
   YoutubeTrack? _currentTrack;
   List<YoutubeTrack> _playlistQueue = [];
@@ -95,7 +102,13 @@ class AudioProvider extends ChangeNotifier {
   bool get isShuffle => _isShuffle;
   RepeatMode get repeatMode => _repeatMode;
   bool get autoplayEnabled => _autoplayEnabled;
+  bool get sponsorSkipEnabled => _sponsorSkipEnabled;
   double get crossfadeSeconds => _crossfadeSeconds;
+
+  void toggleSponsorSkip() {
+    _sponsorSkipEnabled = !_sponsorSkipEnabled;
+    notifyListeners();
+  }
 
   // Sleep Timer
   Timer? _sleepTimer;
@@ -209,6 +222,19 @@ class AudioProvider extends ChangeNotifier {
         _position = pos;
         _checkAndPrefetchNextTrack(pos);
         _checkAndSaveResumePosition(pos);
+        if (_sponsorSkipEnabled && _activeSkipSegments.isNotEmpty && _currentTrack != null) {
+          for (final seg in _activeSkipSegments) {
+            if (seg.contains(pos)) {
+              final key = '${_currentTrack!.id}_${seg.start.inMilliseconds}';
+              if (_lastSkippedSegmentKey != key) {
+                _lastSkippedSegmentKey = key;
+                debugPrint('[SponsorBlock] Skipping ${seg.category} segment (${seg.start.inSeconds}s -> ${seg.end.inSeconds}s)');
+                seekImmediate(seg.end);
+                break;
+              }
+            }
+          }
+        }
         // Fallback auto-progression trigger if stream finishes without emitting ProcessingState.completed
         if (_duration > Duration.zero &&
             pos >= _duration &&
@@ -397,6 +423,7 @@ class AudioProvider extends ChangeNotifier {
     final nextIdx = _getNextIndex();
     if (nextIdx != null && nextIdx < _playlistQueue.length) {
       final nextTrack = _playlistQueue[nextIdx];
+      await _repository.prewarmNextTrack(nextTrack);
       final url = (nextTrack.audioStreamUrl != null && nextTrack.audioStreamUrl!.isNotEmpty)
           ? nextTrack.audioStreamUrl
           : await _musicService.getAudioStreamUrl(nextTrack.id);
@@ -490,11 +517,18 @@ class AudioProvider extends ChangeNotifier {
 
     String? resolvedUrl;
     try {
-      // 1. Unified audio resolution across all types (Requirement A2.1 & A5)
-      var resolution = await PlaybackResolver.resolveAudioSource(
-        track: track,
-        musicService: _musicService,
-      );
+      // 1. Unified audio resolution via offline-first MusicRepository
+      _activeSkipSegments = const [];
+      _lastSkippedSegmentKey = null;
+      if (_sponsorSkipEnabled) {
+        SponsorBlockService.fetchSegments(track.id).then((segs) {
+          if (_currentTrack?.id == track.id) {
+            _activeSkipSegments = segs;
+          }
+        }).catchError((_) {});
+      }
+
+      var resolution = await _repository.resolvePlayableSource(track);
       if (!_transitionController.isCurrentRequest(requestId)) return;
 
       // Retry once on failure with forceRefresh if initial resolution failed (Issue 2)
