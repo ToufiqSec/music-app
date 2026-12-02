@@ -247,20 +247,30 @@ class MoodRecommendationEngine {
       } catch (_) {}
     }
 
-    // 4.6. Top up from style-filtered catalog if live search returned fewer than 15 unique tracks
+    // 4.6. Top up prioritizing style-matched catalog tracks, then general catalog to guarantee 15 tracks
     List<YoutubeTrack> pool = CuratedTracks.allCatalogTracks;
     if (style == MoodContentStyle.podcasts) {
-      pool = CuratedTracks.featuredPodcasts;
-    } else if (style == MoodContentStyle.stories) {
+      pool = [
+        ...CuratedTracks.featuredPodcasts,
+        ...CuratedTracks.allCatalogTracks,
+      ];
+    } else if (style == MoodContentStyle.shows) {
       final stories = CuratedTracks.featuredPodcasts
           .where((t) => t.title.toLowerCase().contains('suspense') || t.title.toLowerCase().contains('feluda'))
           .toList();
-      if (stories.isNotEmpty) pool = stories;
+      pool = [
+        ...stories,
+        ...CuratedTracks.featuredPodcasts,
+        ...CuratedTracks.allCatalogTracks,
+      ];
     } else if (style == MoodContentStyle.music) {
-      pool = CuratedTracks.allCatalogTracks
+      final songs = CuratedTracks.allCatalogTracks
           .where((t) => AudioTypeDetector.detect(t.title, t.artist, t.durationSeconds) == AudioContentType.song)
           .toList();
-      if (pool.isEmpty) pool = CuratedTracks.allCatalogTracks;
+      pool = [
+        ...songs,
+        ...CuratedTracks.allCatalogTracks,
+      ];
     }
 
     final guaranteed = ensureMinimumTracks(
