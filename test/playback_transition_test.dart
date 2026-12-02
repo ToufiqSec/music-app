@@ -23,6 +23,23 @@ void main() {
       expect(controller.tryBeginCompletion(nextReqId), isTrue);
     });
 
+    test('beginRepeatRequest clears completion lock and enables continuous looping for RepeatMode.one', () {
+      final controller = PlaybackTransitionController();
+      final req1 = controller.beginPlayRequest();
+
+      // First loop completion
+      expect(controller.tryBeginCompletion(req1), isTrue);
+      controller.finishCompletion();
+
+      // Prepare for repeat loop
+      final repeatReqId = controller.beginRepeatRequest();
+      expect(repeatReqId, isNot(equals(req1)));
+      expect(controller.isCurrentRequest(repeatReqId), isTrue);
+
+      // Second loop completion is accepted (not blocked)
+      expect(controller.tryBeginCompletion(repeatReqId), isTrue);
+    });
+
     test('rapid playTrack calls supersede older in-flight request IDs', () {
       final controller = PlaybackTransitionController();
       final req1 = controller.beginPlayRequest();

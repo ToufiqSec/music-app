@@ -247,10 +247,25 @@ class MoodRecommendationEngine {
       } catch (_) {}
     }
 
-    // 4.6. Top up from curated catalog if live search returned fewer than 15 unique tracks
+    // 4.6. Top up from style-filtered catalog if live search returned fewer than 15 unique tracks
+    List<YoutubeTrack> pool = CuratedTracks.allCatalogTracks;
+    if (style == MoodContentStyle.podcasts) {
+      pool = CuratedTracks.featuredPodcasts;
+    } else if (style == MoodContentStyle.stories) {
+      final stories = CuratedTracks.featuredPodcasts
+          .where((t) => t.title.toLowerCase().contains('suspense') || t.title.toLowerCase().contains('feluda'))
+          .toList();
+      if (stories.isNotEmpty) pool = stories;
+    } else if (style == MoodContentStyle.music) {
+      pool = CuratedTracks.allCatalogTracks
+          .where((t) => AudioTypeDetector.detect(t.title, t.artist, t.durationSeconds) == AudioContentType.song)
+          .toList();
+      if (pool.isEmpty) pool = CuratedTracks.allCatalogTracks;
+    }
+
     final guaranteed = ensureMinimumTracks(
       results,
-      fallbackPool: CuratedTracks.allCatalogTracks,
+      fallbackPool: pool,
       minimum: minRecommendedTracks,
     );
 

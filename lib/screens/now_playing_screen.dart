@@ -202,7 +202,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            track.album != null && track.album!.isNotEmpty ? track.album! : 'Sabrina\'s Playlist',
+                            track.album != null && track.album!.isNotEmpty ? track.album! : 'Current Queue',
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
@@ -605,16 +605,19 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
               selector: (_, ap) => ap.position,
               builder: (context, position, _) {
                 final lines = _dualLyrics!.lines;
+                if (lines.isEmpty) return const SizedBox.shrink();
                 final activeIdx = _findActiveLyricIndex(position, lines);
 
-                // Show 5 lines centered around active line
+                // Show 5 lines centered around active line safely
                 final startIdx = (activeIdx - 2).clamp(0, lines.length - 1);
                 final endIdx = (activeIdx + 3).clamp(0, lines.length);
                 final previewLines = lines.sublist(startIdx, endIdx);
 
                 return Column(
-                  children: previewLines.map((line) {
-                    final isCurrent = lines.indexOf(line) == activeIdx;
+                  children: List.generate(previewLines.length, (idx) {
+                    final line = previewLines[idx];
+                    final absoluteIdx = startIdx + idx;
+                    final isCurrent = absoluteIdx == activeIdx;
                     final isUrdu = _isUrduOrArabic(line.mainText);
                     final hasHindiTranslation = _showHindiLyrics &&
                         line.meaningText != null &&
@@ -655,7 +658,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                         ),
                       ),
                     );
-                  }).toList(),
+                  }),
                 );
               },
             ),
@@ -766,15 +769,28 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                   style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 12),
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Text(
-                  'Listen now',
-                  style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
+              GestureDetector(
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Streaming in Hi-Res Lossless (24-bit / 96kHz)'),
+                      backgroundColor: AppColors.surface1,
+                      behavior: SnackBarBehavior.floating,
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Text(
+                    'Listen now',
+                    style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
                 ),
               ),
             ],
@@ -1005,13 +1021,37 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
           ],
         ),
         if (hasFollow)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFB3B3B3)),
+          GestureDetector(
+            onTap: () async {
+              HapticFeedback.selectionClick();
+              final artistProfile = TasteEngine.getArtistProfile(name);
+              final newState = await TasteEngine.toggleArtist(artistProfile);
+              if (!mounted) return;
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(newState ? 'Following $name' : 'Unfollowed $name'),
+                  duration: const Duration(seconds: 1),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+              decoration: BoxDecoration(
+                color: TasteEngine.isArtistFavorite(name) ? Colors.transparent : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: TasteEngine.isArtistFavorite(name) ? const Color(0xFFB3B3B3) : Colors.white),
+              ),
+              child: Text(
+                TasteEngine.isArtistFavorite(name) ? 'Following' : 'Follow',
+                style: TextStyle(
+                  color: TasteEngine.isArtistFavorite(name) ? Colors.white : Colors.black,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
-            child: const Text('Follow', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
           ),
       ],
     );
@@ -1042,11 +1082,11 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
               const SizedBox(height: 16),
               _buildCreditRow(track.artist, 'Primary Performer & Vocalist'),
               const Divider(color: Colors.white12, height: 24),
-              _buildCreditRow('Coke Studio & Artists', 'Lyricist & Music Arrangement'),
+              _buildCreditRow(track.composer ?? '${track.artist} Ensemble', 'Lyricist & Music Arrangement'),
               const Divider(color: Colors.white12, height: 24),
               _buildCreditRow('Master Lossless 320 kbps', 'Mixing & Audio Mastering'),
               const Divider(color: Colors.white12, height: 24),
-              _buildCreditRow('Twilight Calm Platform', 'Digital Audio Distribution'),
+              _buildCreditRow(track.album != null && track.album!.isNotEmpty ? track.album! : 'Digital Audio Release', 'Digital Distribution'),
               const SizedBox(height: 16),
             ],
           ),
@@ -1233,7 +1273,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                           return IconButton(
                             icon: Icon(
                               isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                              color: isLiked ? const Color(0xFF1DB954) : Colors.white70,
+                              color: isLiked ? const Color(0xFFE91E63) : Colors.white70,
                               size: 22,
                             ),
                             onPressed: () {

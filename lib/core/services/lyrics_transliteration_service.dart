@@ -46,7 +46,9 @@ class DualLyricsResult {
   });
 
   bool get hasLyrics => lines.isNotEmpty || (plainLyrics != null && plainLyrics!.isNotEmpty);
-  bool get isBengali => lines.any((l) => l.meaningText != null && LyricsTransliterationService.containsBengali(l.meaningText!));
+  bool get isBengali => lines.any((l) =>
+      (l.meaningText != null && LyricsTransliterationService.containsBengali(l.meaningText!)) ||
+      LyricsTransliterationService.containsBengali(l.mainText));
 }
 
 /// Service that transliterates Hindi/Urdu lyrics to Roman English (Line 1)
@@ -54,6 +56,10 @@ class DualLyricsResult {
 /// English songs display only Line 1 with no translation line (Issue 4).
 class LyricsTransliterationService {
   static final Map<String, DualLyricsResult> _memCache = {};
+
+  static String _safeFilename(String trackId) {
+    return trackId.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+  }
 
   static Future<Directory> _getCacheDir() async {
     final appDir = await getApplicationDocumentsDirectory();
@@ -136,7 +142,7 @@ class LyricsTransliterationService {
     // Check disk cache
     try {
       final cacheDir = await _getCacheDir();
-      final file = File('${cacheDir.path}/$trackId.json');
+      final file = File('${cacheDir.path}/${_safeFilename(trackId)}.json');
       if (await file.exists()) {
         final data = json.decode(await file.readAsString()) as Map<String, dynamic>;
         final lines = (data['lines'] as List<dynamic>? ?? [])
@@ -204,7 +210,7 @@ class LyricsTransliterationService {
   static Future<void> _saveToDisk(String trackId, DualLyricsResult result) async {
     try {
       final cacheDir = await _getCacheDir();
-      final file = File('${cacheDir.path}/$trackId.json');
+      final file = File('${cacheDir.path}/${_safeFilename(trackId)}.json');
       final data = {
         'isSynced': result.isSynced,
         'isHindiOrUrdu': result.isHindiOrUrdu,

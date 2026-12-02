@@ -77,6 +77,12 @@ class AuthProvider extends ChangeNotifier {
 
         // Sync with cloud database if available
         try {
+          if (!SupabaseService.isAuthenticated && FirebaseAuthService.lastGoogleIdToken != null) {
+            await SupabaseService.syncFirebaseSession(
+              googleIdToken: FirebaseAuthService.lastGoogleIdToken,
+              googleAccessToken: FirebaseAuthService.lastGoogleAccessToken,
+            );
+          }
           await SupabaseService.syncDownAllUserData();
         } catch (_) {}
 
@@ -118,6 +124,12 @@ class AuthProvider extends ChangeNotifier {
         password: password,
       );
       if (cred.user != null) {
+        try {
+          await SupabaseService.syncEmailSession(
+            email: email,
+            password: password,
+          );
+        } catch (_) {}
         await _loadProfileAndSettings();
         _setLoading(false);
         return true;
@@ -147,6 +159,12 @@ class AuthProvider extends ChangeNotifier {
         displayName: displayName,
       );
       if (cred.user != null) {
+        try {
+          await SupabaseService.syncEmailSession(
+            email: email,
+            password: password,
+          );
+        } catch (_) {}
         await _loadProfileAndSettings();
         _setLoading(false);
         return true;
@@ -231,6 +249,12 @@ class AuthProvider extends ChangeNotifier {
         displayName: displayName,
         photoUrl: avatarUrl,
       );
+      try {
+        await SupabaseService.updateProfile(
+          displayName: displayName,
+          avatarUrl: avatarUrl,
+        );
+      } catch (_) {}
       await _loadProfileAndSettings();
       notifyListeners();
       return true;

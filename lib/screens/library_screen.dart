@@ -384,56 +384,60 @@ class LibraryScreen extends StatelessWidget {
     );
   }
 
-  void _showCreatePlaylistDialog(BuildContext context, AudioProvider audioProvider) {
+  Future<void> _showCreatePlaylistDialog(BuildContext context, AudioProvider audioProvider) async {
     final textController = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          backgroundColor: AppColors.surface1,
-          shape: RoundedRectangleBorder(borderRadius: AppRadii.borderLarge),
-          title: Text('New Playlist', style: AppTextStyles.h3),
-          content: TextField(
-            controller: textController,
-            autofocus: true,
-            style: AppTextStyles.bodyMedium,
-            decoration: InputDecoration(
-              hintText: 'Playlist name',
-              hintStyle: AppTextStyles.bodyMedium.copyWith(color: AppColors.textMuted),
-              enabledBorder: const UnderlineInputBorder(
-                borderSide: BorderSide(color: AppColors.primarySoft),
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text('Cancel', style: AppTextStyles.bodySmall),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primarySoft,
-                shape: RoundedRectangleBorder(borderRadius: AppRadii.borderPill),
-              ),
-              onPressed: () {
-                final name = textController.text.trim();
-                if (name.isNotEmpty) {
-                  audioProvider.createPlaylist(name);
-                }
-                Navigator.pop(ctx);
-              },
-              child: Text(
-                'Create',
-                style: AppTextStyles.bodySmall.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+    try {
+      await showDialog(
+        context: context,
+        builder: (ctx) {
+          return AlertDialog(
+            backgroundColor: AppColors.surface1,
+            shape: RoundedRectangleBorder(borderRadius: AppRadii.borderLarge),
+            title: Text('New Playlist', style: AppTextStyles.h3),
+            content: TextField(
+              controller: textController,
+              autofocus: true,
+              style: AppTextStyles.bodyMedium,
+              decoration: InputDecoration(
+                hintText: 'Playlist name',
+                hintStyle: AppTextStyles.bodyMedium.copyWith(color: AppColors.textMuted),
+                enabledBorder: const UnderlineInputBorder(
+                  borderSide: BorderSide(color: AppColors.primarySoft),
                 ),
               ),
             ),
-          ],
-        );
-      },
-    );
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('Cancel', style: AppTextStyles.bodySmall),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primarySoft,
+                  shape: RoundedRectangleBorder(borderRadius: AppRadii.borderPill),
+                ),
+                onPressed: () {
+                  final name = textController.text.trim();
+                  if (name.isNotEmpty) {
+                    audioProvider.createPlaylist(name);
+                  }
+                  Navigator.pop(ctx);
+                },
+                child: Text(
+                  'Create',
+                  style: AppTextStyles.bodySmall.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    } finally {
+      textController.dispose();
+    }
   }
 
   void _showFavoritesSheet(BuildContext context, AudioProvider audioProvider) {

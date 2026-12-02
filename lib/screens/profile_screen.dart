@@ -80,83 +80,88 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  void _showEditProfileDialog(BuildContext context, AuthProvider auth) {
+  Future<void> _showEditProfileDialog(BuildContext context, AuthProvider auth) async {
     final nameCtrl = TextEditingController(text: auth.displayName);
     final avatarCtrl = TextEditingController(text: auth.avatarUrl);
 
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          backgroundColor: AppColors.surface1,
-          shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderLarge),
-          title: Text('Edit Profile', style: AppTextStyles.h3),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                style: const TextStyle(color: AppColors.textPrimary),
-                decoration: InputDecoration(
-                  labelText: 'Display Name',
-                  labelStyle: const TextStyle(color: AppColors.textSecondary),
-                  enabledBorder: UnderlineInputBorder(
-                    borderSide: BorderSide(color: AppColors.surface2),
-                  ),
-                  focusedBorder: const UnderlineInputBorder(
-                    borderSide: BorderSide(color: AppColors.primary),
+    try {
+      await showDialog(
+        context: context,
+        builder: (ctx) {
+          return AlertDialog(
+            backgroundColor: AppColors.surface1,
+            shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderLarge),
+            title: Text('Edit Profile', style: AppTextStyles.h3),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  style: const TextStyle(color: AppColors.textPrimary),
+                  decoration: InputDecoration(
+                    labelText: 'Display Name',
+                    labelStyle: const TextStyle(color: AppColors.textSecondary),
+                    enabledBorder: UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppColors.surface2),
+                    ),
+                    focusedBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppColors.primary),
+                    ),
                   ),
                 ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: avatarCtrl,
+                  style: const TextStyle(color: AppColors.textPrimary),
+                  decoration: InputDecoration(
+                    labelText: 'Avatar Image URL (Optional)',
+                    labelStyle: const TextStyle(color: AppColors.textSecondary),
+                    enabledBorder: UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppColors.surface2),
+                    ),
+                    focusedBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppColors.primary),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: avatarCtrl,
-                style: const TextStyle(color: AppColors.textPrimary),
-                decoration: InputDecoration(
-                  labelText: 'Avatar Image URL (Optional)',
-                  labelStyle: const TextStyle(color: AppColors.textSecondary),
-                  enabledBorder: UnderlineInputBorder(
-                    borderSide: BorderSide(color: AppColors.surface2),
-                  ),
-                  focusedBorder: const UnderlineInputBorder(
-                    borderSide: BorderSide(color: AppColors.primary),
-                  ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderPill),
                 ),
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  final updated = await auth.updateProfile(
+                    displayName: nameCtrl.text.trim().isEmpty ? auth.displayName : nameCtrl.text.trim(),
+                    avatarUrl: avatarCtrl.text.trim().isEmpty ? null : avatarCtrl.text.trim(),
+                  );
+                  if (mounted && updated) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Profile updated successfully!'),
+                        backgroundColor: AppColors.surface2,
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  }
+                },
+                child: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
               ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderPill),
-              ),
-              onPressed: () async {
-                Navigator.pop(ctx);
-                final updated = await auth.updateProfile(
-                  displayName: nameCtrl.text.trim().isEmpty ? auth.displayName : nameCtrl.text.trim(),
-                  avatarUrl: avatarCtrl.text.trim().isEmpty ? null : avatarCtrl.text.trim(),
-                );
-                if (mounted && updated) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Profile updated successfully!'),
-                      backgroundColor: AppColors.surface2,
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                }
-              },
-              child: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            ),
-          ],
-        );
-      },
-    );
+          );
+        },
+      );
+    } finally {
+      nameCtrl.dispose();
+      avatarCtrl.dispose();
+    }
   }
 
   void _showSignOutDialog(BuildContext context, AuthProvider auth) {
@@ -427,9 +432,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        color: isAuthenticated
-                            ? AppColors.success.withValues(alpha: 0.15)
-                            : AppColors.warning.withValues(alpha: 0.15),
+                        color: (auth.isCloudSessionSynced
+                                ? AppColors.success
+                                : (isAuthenticated ? AppColors.accentTeal : AppColors.warning))
+                            .withValues(alpha: 0.15),
                         borderRadius: AppRadii.borderPill,
                       ),
                       child: Row(
@@ -440,14 +446,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             height: 6,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: isAuthenticated ? AppColors.success : AppColors.warning,
+                              color: auth.isCloudSessionSynced
+                                  ? AppColors.success
+                                  : (isAuthenticated ? AppColors.accentTeal : AppColors.warning),
                             ),
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            isAuthenticated ? 'Supabase Synced Member' : 'Guest Mode (Local Vault)',
+                            auth.isCloudSessionSynced
+                                ? 'Supabase Synced Member'
+                                : (isAuthenticated ? 'Firebase Member' : 'Guest Mode (Local Vault)'),
                             style: TextStyle(
-                              color: isAuthenticated ? AppColors.success : AppColors.warning,
+                              color: auth.isCloudSessionSynced
+                                  ? AppColors.success
+                                  : (isAuthenticated ? AppColors.accentTeal : AppColors.warning),
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                             ),
@@ -829,7 +841,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
             ),
             trailing: DropdownButton<double>(
-              value: audio.crossfadeSeconds,
+              value: audio.crossfadeSeconds.roundToDouble().clamp(0.0, 5.0),
               dropdownColor: AppColors.surface2,
               underline: const SizedBox(),
               icon: const Icon(Icons.arrow_drop_down, color: AppColors.iconIdle),
@@ -840,10 +852,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 DropdownMenuItem(value: 2.0, child: Text('2.0s')),
                 DropdownMenuItem(value: 3.0, child: Text('3.0s')),
                 DropdownMenuItem(value: 4.0, child: Text('4.0s')),
+                DropdownMenuItem(value: 5.0, child: Text('5.0s')),
               ],
               onChanged: (val) {
                 if (val != null) {
                   audio.setCrossfadeSeconds(val);
+                  auth.updateSettings(crossfadeSeconds: val.toInt());
                 }
               },
             ),
@@ -898,67 +912,71 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  void _showGroqKeyDialog(BuildContext context) {
+  Future<void> _showGroqKeyDialog(BuildContext context) async {
     final ctrl = TextEditingController(text: MoodRecommendationEngine.groqApiKey);
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          backgroundColor: AppColors.surface1,
-          shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderLarge),
-          title: const Text('Groq AI API Key', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Powers the real-time AI companion in Vibe Hub using Llama 3.3. Key is stored securely on device.',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ctrl,
-                obscureText: true,
-                style: const TextStyle(color: AppColors.textPrimary),
-                decoration: const InputDecoration(
-                  hintText: 'gsk_...',
-                  hintStyle: TextStyle(color: AppColors.textMuted),
-                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.surface2)),
-                  focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.primary)),
+    try {
+      await showDialog(
+        context: context,
+        builder: (ctx) {
+          return AlertDialog(
+            backgroundColor: AppColors.surface1,
+            shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderLarge),
+            title: const Text('Groq AI API Key', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Powers the real-time AI companion in Vibe Hub using Llama 3.3. Key is stored securely on device.',
+                  style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
                 ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: ctrl,
+                  obscureText: true,
+                  style: const TextStyle(color: AppColors.textPrimary),
+                  decoration: const InputDecoration(
+                    hintText: 'gsk_...',
+                    hintStyle: TextStyle(color: AppColors.textMuted),
+                    enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.surface2)),
+                    focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.primary)),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderPill),
+                ),
+                onPressed: () async {
+                  await MoodRecommendationEngine.saveApiKey(ctrl.text.trim());
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) setState(() {});
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Groq AI Key saved successfully!'),
+                        backgroundColor: AppColors.surface2,
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  }
+                },
+                child: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
               ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderPill),
-              ),
-              onPressed: () async {
-                await MoodRecommendationEngine.saveApiKey(ctrl.text.trim());
-                if (ctx.mounted) Navigator.pop(ctx);
-                if (mounted) setState(() {});
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Groq AI Key saved successfully!'),
-                      backgroundColor: AppColors.surface2,
-                      duration: Duration(seconds: 2),
-                    ),
-                  );
-                }
-              },
-              child: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            ),
-          ],
-        );
-      },
-    );
+          );
+        },
+      );
+    } finally {
+      ctrl.dispose();
+    }
   }
 
   Widget _buildStorageCard(BuildContext context) {

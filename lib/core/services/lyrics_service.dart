@@ -52,6 +52,10 @@ class LyricsService {
         .trim();
   }
 
+  static String _safeFilename(String trackId) {
+    return trackId.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+  }
+
   /// Fetches lyrics with multi-provider chain (LRCLIB synced -> JioSaavn plain -> None)
   static Future<LyricsResult?> fetchLyrics({
     required String trackId,
@@ -67,7 +71,7 @@ class LyricsService {
     // 2. Disk Cache
     try {
       final cacheDir = await _getCacheDir();
-      final cacheFile = File('${cacheDir.path}/$trackId.json');
+      final cacheFile = File('${cacheDir.path}/${_safeFilename(trackId)}.json');
       if (await cacheFile.exists()) {
         final content = await cacheFile.readAsString();
         final map = json.decode(content) as Map<String, dynamic>;
@@ -199,7 +203,7 @@ class LyricsService {
   static Future<void> _saveToDisk(String trackId, LyricsResult result) async {
     try {
       final cacheDir = await _getCacheDir();
-      final cacheFile = File('${cacheDir.path}/$trackId.json');
+      final cacheFile = File('${cacheDir.path}/${_safeFilename(trackId)}.json');
       final map = {
         'isSynced': result.isSynced,
         'provider': result.provider,

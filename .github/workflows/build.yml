@@ -50,11 +50,15 @@ jobs:
           echo "Keystore file ready: $(ls -lh android/app/release.jks)"
 
       - name: Create key.properties for Gradle
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'musicapp123' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'musicapp123' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'musicappkey' }}
         run: |
           cat > android/key.properties << EOF
-          storePassword=musicapp123
-          keyPassword=musicapp123
-          keyAlias=musicappkey
+          storePassword=${KEYSTORE_PASSWORD}
+          keyPassword=${KEY_PASSWORD}
+          keyAlias=${KEY_ALIAS}
           storeFile=release.jks
           EOF
 

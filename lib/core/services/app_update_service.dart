@@ -309,33 +309,34 @@ class AppUpdateService {
       int bytesReceived = existingBytes;
       int lastReportTime = 0;
 
-      await for (final chunk in response.timeout(const Duration(seconds: 30))) {
-        if (_isCancelled) {
-          await sink.close();
-          return;
+      try {
+        await for (final chunk in response.timeout(const Duration(seconds: 30))) {
+          if (_isCancelled) {
+            return;
+          }
+
+          sink.add(chunk);
+          bytesReceived += chunk.length;
+
+          final now = DateTime.now().millisecondsSinceEpoch;
+          if (now - lastReportTime > 150 || bytesReceived >= totalBytes) {
+            lastReportTime = now;
+            final progress = totalBytes > 0
+                ? (bytesReceived / totalBytes).clamp(0.0, 1.0)
+                : 0.0;
+
+            _progressController?.add(DownloadProgressState(
+              bytesDownloaded: bytesReceived,
+              bytesTotal: totalBytes,
+              progress: progress,
+              status: 'downloading',
+            ));
+          }
         }
-
-        sink.add(chunk);
-        bytesReceived += chunk.length;
-
-        final now = DateTime.now().millisecondsSinceEpoch;
-        if (now - lastReportTime > 150 || bytesReceived >= totalBytes) {
-          lastReportTime = now;
-          final progress = totalBytes > 0
-              ? (bytesReceived / totalBytes).clamp(0.0, 1.0)
-              : 0.0;
-
-          _progressController?.add(DownloadProgressState(
-            bytesDownloaded: bytesReceived,
-            bytesTotal: totalBytes,
-            progress: progress,
-            status: 'downloading',
-          ));
-        }
+        await sink.flush();
+      } finally {
+        await sink.close();
       }
-
-      await sink.flush();
-      await sink.close();
 
       if (_isCancelled) return;
 

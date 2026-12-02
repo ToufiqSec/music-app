@@ -38,6 +38,7 @@ class _SearchScreenState extends State<SearchScreen> {
   String _errorMessage = '';
   bool _isShowingCached = false;
   bool _isOfflineNotice = false;
+  int _searchEpochCounter = 0;
 
   // Real Dynamic Mood Chips (Global Rule 2: App's own categorization layer)
   final List<String> _quickCategories = [
@@ -157,7 +158,7 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
 
-    if (!isMood && trimmed == 'Podcasts') {
+    if (trimmed == 'Podcasts') {
       setState(() {
         _lastQuery = 'Podcasts';
         _selectedFilterIndex = 4; // Podcasts tab (Index 4 in _contentFilterTabs)
@@ -167,7 +168,7 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
 
-    if (!isMood && trimmed == 'All') {
+    if (trimmed == 'All') {
       setState(() {
         _selectedFilterIndex = 0;
         _selectedCategory = 'All';
@@ -176,6 +177,7 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
 
+    final epoch = ++_searchEpochCounter;
     final authProvider = context.read<AuthProvider>();
     final cacheHours = authProvider.settings.searchCacheHours;
 
@@ -193,11 +195,13 @@ class _SearchScreenState extends State<SearchScreen> {
     // 1. Check local persistent cache first (<5ms instant response)
     final cached = SearchCacheStore.getCached(targetQuery);
     if (cached != null && cached.tracks.isNotEmpty) {
-      setState(() {
-        _searchResults = cached.tracks;
-        _isShowingCached = true;
-        _isSearching = false;
-      });
+      if (epoch == _searchEpochCounter) {
+        setState(() {
+          _searchResults = cached.tracks;
+          _isShowingCached = true;
+          _isSearching = false;
+        });
+      }
 
       // If cache is still within validity period, we are done
       if (!cached.isExpired(cacheHours)) {
@@ -216,7 +220,7 @@ class _SearchScreenState extends State<SearchScreen> {
         await SearchCacheStore.putCached(targetQuery, results);
       }
 
-      if (mounted) {
+      if (mounted && epoch == _searchEpochCounter) {
         setState(() {
           if (results.isNotEmpty || _searchResults.isEmpty) {
             _searchResults = results;
@@ -227,7 +231,7 @@ class _SearchScreenState extends State<SearchScreen> {
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && epoch == _searchEpochCounter) {
         setState(() {
           _isSearching = false;
           if (_searchResults.isNotEmpty) {
@@ -640,20 +644,22 @@ class _SearchScreenState extends State<SearchScreen> {
 
                   // Audiobooks Navigation (Issue 9 & 10)
                   if (type == AudioContentType.audiobook || track.id.startsWith('ab_')) {
-                    final matchingBook = SampleAudiobooks.books.firstWhere(
+                    final matchingBookIndex = SampleAudiobooks.books.indexWhere(
                       (b) =>
                           track.id.startsWith(b.id) ||
-                          track.artist.toLowerCase() == b.author.toLowerCase() ||
+                          b.chapters.any((c) => c.id == track.id) ||
+                          track.artist.toLowerCase().contains(b.author.toLowerCase()) ||
                           track.title.toLowerCase().contains(b.title.toLowerCase()),
-                      orElse: () => SampleAudiobooks.books.first,
                     );
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => AudiobookDetailsScreen(audiobook: matchingBook),
-                      ),
-                    );
-                    return;
+                    if (matchingBookIndex != -1) {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => AudiobookDetailsScreen(audiobook: SampleAudiobooks.books[matchingBookIndex]),
+                        ),
+                      );
+                      return;
+                    }
                   }
 
                   audioProvider.playTrack(track, _searchResults);

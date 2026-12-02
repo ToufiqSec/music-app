@@ -54,8 +54,17 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     // 3. Assemble only tracks that exist on disk
     final List<YoutubeTrack> downloaded = [];
     for (final id in ids) {
-      if (savedMap.containsKey(id)) {
-        downloaded.add(savedMap[id]!);
+      YoutubeTrack? match = savedMap[id];
+      if (match == null) {
+        for (final t in savedMap.values) {
+          if (AudioCacheService.safeFileId(t.id) == id) {
+            match = t;
+            break;
+          }
+        }
+      }
+      if (match != null) {
+        downloaded.add(match);
       } else {
         // Fallback placeholder with track id if metadata file was wiped
         downloaded.add(

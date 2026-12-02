@@ -129,11 +129,10 @@ class _MusicAppBootstrapState extends State<MusicAppBootstrap> {
       await MoodRecommendationEngine.initApiKey();
     } catch (_) {}
 
-    // 4. Invalidate legacy un-keyed image cache & stale home section JSON on upgrade
+    // 4. Clean image cache if needed on boot (preserve HomeSectionCacheStore for 10-minute validity)
     try {
       PaintingBinding.instance.imageCache.clear();
       PaintingBinding.instance.imageCache.clearLiveImages();
-      await HomeSectionCacheStore.clear();
     } catch (_) {}
 
     // 5. Initialize native AudioService
@@ -161,10 +160,19 @@ class _MusicAppBootstrapState extends State<MusicAppBootstrap> {
     if (mounted) {
       final audio = AudioProvider(handler);
       final room = RoomProvider();
+      final auth = AuthProvider();
       room.attachAudioProvider(audio);
+
+      // Wire user settings changes from AuthProvider to AudioProvider
+      auth.addListener(() {
+        final settings = auth.settings;
+        audio.setAutoplay(settings.autoplayEnabled);
+        audio.setCrossfadeSeconds(settings.crossfadeSeconds.toDouble());
+      });
+
       setState(() {
         _audioProvider = audio;
-        _authProvider = AuthProvider();
+        _authProvider = auth;
         _roomProvider = room;
       });
       debugPrint('[Startup] Providers mounted, rendering HomeScreen.');
@@ -174,7 +182,7 @@ class _MusicAppBootstrapState extends State<MusicAppBootstrap> {
   @override
   Widget build(BuildContext context) {
     // If not ready yet on frame 1, show official animated Swarva splash
-    if (_audioProvider == null) {
+    if (_audioProvider == null || _authProvider == null || _roomProvider == null) {
       return MaterialApp(
         title: 'Swarva',
         debugShowCheckedModeBanner: false,
@@ -187,8 +195,8 @@ class _MusicAppBootstrapState extends State<MusicAppBootstrap> {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: _audioProvider!),
-        ChangeNotifierProvider.value(value: _authProvider ?? AuthProvider()),
-        ChangeNotifierProvider.value(value: _roomProvider ?? RoomProvider()),
+        ChangeNotifierProvider.value(value: _authProvider!),
+        ChangeNotifierProvider.value(value: _roomProvider!),
       ],
       child: const MusicApp(),
     );

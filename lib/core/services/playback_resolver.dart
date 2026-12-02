@@ -116,10 +116,10 @@ class PlaybackResolver {
       return clean;
     }
 
+    HttpClient? client;
     try {
       var currentUri = Uri.parse(clean);
-      final client = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 8);
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
 
       int redirectCount = 0;
       const maxHops = 10;
@@ -134,8 +134,11 @@ class PlaybackResolver {
 
         final response = await request.close().timeout(const Duration(seconds: 8));
 
-        // If HEAD returns 405 Method Not Allowed or 501 Not Implemented, fallback to GET range bytes=0-0
-        if (response.statusCode == HttpStatus.methodNotAllowed || response.statusCode == HttpStatus.notImplemented) {
+        // If HEAD returns 403, 405 Method Not Allowed, or 501 Not Implemented, fallback to GET range bytes=0-0
+        if (response.statusCode == HttpStatus.methodNotAllowed ||
+            response.statusCode == HttpStatus.notImplemented ||
+            response.statusCode == HttpStatus.forbidden) {
+          await response.drain<void>().catchError((_) {});
           final getReq = await client.getUrl(currentUri);
           getReq.followRedirects = false;
           getReq.headers.set(
@@ -151,6 +154,7 @@ class PlaybackResolver {
               getResp.statusCode == HttpStatus.temporaryRedirect ||
               getResp.statusCode == HttpStatus.permanentRedirect) {
             final location = getResp.headers.value(HttpHeaders.locationHeader);
+            await getResp.drain<void>().catchError((_) {});
             if (location != null && location.isNotEmpty) {
               currentUri = currentUri.resolve(location);
               redirectCount++;
@@ -159,10 +163,10 @@ class PlaybackResolver {
           }
 
           if (getResp.statusCode >= 200 && getResp.statusCode < 300) {
-            client.close(force: true);
+            await getResp.drain<void>().catchError((_) {});
             return upgradeToHttps(currentUri.toString());
           }
-          client.close(force: true);
+          await getResp.drain<void>().catchError((_) {});
           return null;
         }
 
@@ -173,6 +177,7 @@ class PlaybackResolver {
             response.statusCode == HttpStatus.temporaryRedirect ||
             response.statusCode == HttpStatus.permanentRedirect) {
           final location = response.headers.value(HttpHeaders.locationHeader);
+          await response.drain<void>().catchError((_) {});
           if (location != null && location.isNotEmpty) {
             currentUri = currentUri.resolve(location);
             redirectCount++;
@@ -181,16 +186,15 @@ class PlaybackResolver {
         }
 
         if (response.statusCode >= 200 && response.statusCode < 300) {
-          client.close(force: true);
+          await response.drain<void>().catchError((_) {});
           return upgradeToHttps(currentUri.toString());
         }
 
+        await response.drain<void>().catchError((_) {});
         debugPrint('[PlaybackResolver] Candidate URL check returned HTTP ${response.statusCode} for $currentUri');
-        client.close(force: true);
         return null;
       }
 
-      client.close(force: true);
       return upgradeToHttps(currentUri.toString());
     } catch (e) {
       debugPrint('[PlaybackResolver] Error resolving final URL for $url: $e');
@@ -201,6 +205,8 @@ class PlaybackResolver {
         return null;
       }
       return url;
+    } finally {
+      client?.close(force: true);
     }
   }
 
@@ -245,7 +251,7 @@ class PlaybackResolver {
           }
 
           // Validate local file or remote URL with redirect pre-resolution
-          if (cleanUrl.startsWith('https://')) {
+          if (cleanUrl.startsWith('https://') || cleanUrl.startsWith('http://')) {
             final resolvedUrl = await resolveFinalAudioUrl(cleanUrl);
             if (resolvedUrl != null && resolvedUrl.isNotEmpty) {
               debugPrint('[PlaybackResolver] Resolved playable direct stream: $resolvedUrl');
@@ -270,10 +276,16 @@ class PlaybackResolver {
     // 3. Dynamic Service Stream (RSS Podcast Enclosure / YouTube Explode)
     try {
       final fallbackQuery = '${track.title} ${track.artist}'.trim();
+      final titleLower = track.title.toLowerCase();
       final isPodcast = track.durationSeconds > 1200 ||
-          track.title.toLowerCase().contains('podcast') ||
-          track.title.toLowerCase().contains('suspense') ||
-          track.title.toLowerCase().contains('feluda');
+          titleLower.contains('podcast') ||
+          titleLower.contains('suspense') ||
+          titleLower.contains('feluda') ||
+          titleLower.contains('byomkesh') ||
+          titleLower.contains('shonku') ||
+          titleLower.contains('mirchi') ||
+          titleLower.contains('audiobook') ||
+          titleLower.contains('natok');
 
       if (isPodcast) {
         final queryTarget = track.id.startsWith('ss_') ? track.id : track.title;

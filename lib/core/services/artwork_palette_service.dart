@@ -105,13 +105,15 @@ class ArtworkPaletteService {
     Uint8List bytes,
     ExtractedPalette fallback,
   ) async {
+    ui.Codec? codec;
+    ui.FrameInfo? frame;
     try {
-      final codec = await ui.instantiateImageCodec(
+      codec = await ui.instantiateImageCodec(
         bytes,
         targetWidth: 20,
         targetHeight: 20,
       );
-      final frame = await codec.getNextFrame();
+      frame = await codec.getNextFrame();
       final byteData = await frame.image.toByteData(
         format: ui.ImageByteFormat.rawRgba,
       );
@@ -157,6 +159,11 @@ class ArtworkPaletteService {
       }
     } catch (_) {
       // Ignore codec errors
+    } finally {
+      try {
+        frame?.image.dispose();
+        codec?.dispose();
+      } catch (_) {}
     }
     return fallback;
   }

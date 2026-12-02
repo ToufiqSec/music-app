@@ -130,6 +130,36 @@ class SupabaseService {
     return isAuthenticated;
   }
 
+  /// Bridges or signs into a matching Supabase session for Email users so cloud sync
+  /// and Listen Together rooms work with email accounts.
+  static Future<bool> syncEmailSession({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      if (client.auth.currentSession != null) return true;
+      try {
+        final res = await client.auth.signInWithPassword(email: email, password: password);
+        if (res.session != null) {
+          debugPrint('[Supabase] Logged into Supabase session with email.');
+          await syncDownAllUserData();
+          return true;
+        }
+      } catch (_) {
+        // If user doesn't exist on Supabase, attempt sign up with same credentials
+        final signUpRes = await client.auth.signUp(email: email, password: password);
+        if (signUpRes.session != null) {
+          debugPrint('[Supabase] Created matching Supabase session for email user.');
+          await syncDownAllUserData();
+          return true;
+        }
+      }
+    } catch (e) {
+      debugPrint('[Supabase] Email sync session bridge skipped: $e');
+    }
+    return isAuthenticated;
+  }
+
   /// Initializes Supabase in main.dart (PKCE flow is enabled by default in supabase_flutter 2.x)
   static Future<void> initialize() async {
     try {

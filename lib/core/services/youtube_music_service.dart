@@ -28,10 +28,23 @@ class YoutubeMusicService {
   Timer? _debounceTimer;
 
   void _recreateYoutubeClient() {
-    try {
-      _yt.close();
-    } catch (_) {}
+    final oldYt = _yt;
     _yt = YoutubeExplode();
+    Future.delayed(const Duration(seconds: 4), () {
+      try {
+        oldYt.close();
+      } catch (_) {}
+    });
+  }
+
+  void _cacheStream(String key, String url, {DateTime? expiresAt}) {
+    if (_streamCache.length >= 100 && !_streamCache.containsKey(key)) {
+      _streamCache.remove(_streamCache.keys.first);
+    }
+    _streamCache[key] = CachedStreamItem(
+      url: url,
+      expiresAt: expiresAt ?? parseStreamExpiry(url),
+    );
   }
 
   void dispose() {
@@ -256,6 +269,7 @@ class YoutubeMusicService {
         final items = data['response']?['items'] as List<dynamic>? ?? [];
         for (final item in items) {
           final epId = item['episode_id']?.toString() ?? '';
+          if (epId.isEmpty) continue;
           final title = item['title']?.toString() ?? 'Sunday Suspense Episode';
           final durationMs = item['duration'] as num? ?? 0;
           final durationSec = (durationMs / 1000).round();
@@ -323,10 +337,7 @@ class YoutubeMusicService {
       }
 
       if (streamUrl != null) {
-        _streamCache[id] = CachedStreamItem(
-          url: streamUrl,
-          expiresAt: parseStreamExpiry(streamUrl),
-        );
+        _cacheStream(id, streamUrl);
       }
 
       tracks.add(YoutubeTrack(
@@ -406,8 +417,9 @@ class YoutubeMusicService {
     if (trackId.startsWith('ss_spk_')) {
       final epId = trackId.replaceFirst('ss_spk_', '');
       final playUrl = 'https://api.spreaker.com/v2/episodes/$epId/play.mp3';
-      _streamCache[trackId] = CachedStreamItem(
-        url: playUrl,
+      _cacheStream(
+        trackId,
+        playUrl,
         expiresAt: DateTime.now().add(const Duration(hours: 12)),
       );
       return playUrl;
@@ -436,10 +448,7 @@ class YoutubeMusicService {
             final saavnTracks = await _searchJioSaavn(q);
             if (saavnTracks.isNotEmpty && saavnTracks.first.audioStreamUrl != null) {
               final url = saavnTracks.first.audioStreamUrl!;
-              _streamCache[trackId] = CachedStreamItem(
-                url: url,
-                expiresAt: parseStreamExpiry(url),
-              );
+              _cacheStream(trackId, url);
               debugPrint('[StreamResolver] Resolved lossless JioSaavn stream for "$q"');
               return url;
             }
@@ -476,20 +485,14 @@ class YoutubeMusicService {
               ? aacStreams.withHighestBitrate()
               : audioOnlyStreams.withHighestBitrate();
           final url = selected.url.toString();
-          _streamCache[trackId] = CachedStreamItem(
-            url: url,
-            expiresAt: parseStreamExpiry(url),
-          );
+          _cacheStream(trackId, url);
           return url;
         }
         // Fallback: Check muxed streams if audioOnly is empty
         if (manifest.muxed.isNotEmpty) {
           final bestMuxed = manifest.muxed.withHighestBitrate();
           final url = bestMuxed.url.toString();
-          _streamCache[trackId] = CachedStreamItem(
-            url: url,
-            expiresAt: parseStreamExpiry(url),
-          );
+          _cacheStream(trackId, url);
           return url;
         }
       } catch (e) {
@@ -500,10 +503,7 @@ class YoutubeMusicService {
         try {
           final secondaryUrl = await _resolveFromSecondaryInstances(trackId);
           if (secondaryUrl != null) {
-            _streamCache[trackId] = CachedStreamItem(
-              url: secondaryUrl,
-              expiresAt: parseStreamExpiry(secondaryUrl),
-            );
+            _cacheStream(trackId, secondaryUrl);
             return secondaryUrl;
           }
         } catch (_) {}
@@ -543,26 +543,14 @@ class YoutubeMusicService {
               );
               final selected = aac.isNotEmpty ? aac.withHighestBitrate() : audioOnly.withHighestBitrate();
               final url = selected.url.toString();
-              _streamCache[trackId] = CachedStreamItem(
-                url: url,
-                expiresAt: parseStreamExpiry(url),
-              );
-              _streamCache[fb.id] = CachedStreamItem(
-                url: url,
-                expiresAt: parseStreamExpiry(url),
-              );
+              _cacheStream(trackId, url);
+              _cacheStream(fb.id, url);
               return url;
             }
             if (fbManifest.muxed.isNotEmpty) {
               final url = fbManifest.muxed.withHighestBitrate().url.toString();
-              _streamCache[trackId] = CachedStreamItem(
-                url: url,
-                expiresAt: parseStreamExpiry(url),
-              );
-              _streamCache[fb.id] = CachedStreamItem(
-                url: url,
-                expiresAt: parseStreamExpiry(url),
-              );
+              _cacheStream(trackId, url);
+              _cacheStream(fb.id, url);
               return url;
             }
           } catch (_) {
@@ -589,10 +577,7 @@ class YoutubeMusicService {
           final saavnTracks = await _searchJioSaavn(cleaned);
           for (final t in saavnTracks) {
             if (t.audioStreamUrl != null && t.audioStreamUrl!.isNotEmpty) {
-              _streamCache[trackId] = CachedStreamItem(
-                url: t.audioStreamUrl!,
-                expiresAt: parseStreamExpiry(t.audioStreamUrl!),
-              );
+              _cacheStream(trackId, t.audioStreamUrl!);
               return t.audioStreamUrl!;
             }
           }

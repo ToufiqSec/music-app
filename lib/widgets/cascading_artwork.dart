@@ -193,35 +193,25 @@ class _CascadingArtworkState extends State<CascadingArtwork> {
         .clamp(18.0, 48.0)
         .toDouble();
 
-    return GestureDetector(
-      onTap: () {
-        if (_candidates.isNotEmpty) {
-          setState(() {
-            _fallbackIndex = 0;
-            _buildCandidateList();
-          });
-        }
-      },
-      child: Container(
-        width: widget.width,
-        height: widget.height,
-        decoration: BoxDecoration(
-          borderRadius: widget.borderRadius ?? AppRadii.borderMedium,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: selectedColors,
-          ),
+    return Container(
+      width: widget.width,
+      height: widget.height,
+      decoration: BoxDecoration(
+        borderRadius: widget.borderRadius ?? AppRadii.borderMedium,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: selectedColors,
         ),
-        alignment: Alignment.center,
-        child: Text(
-          letter,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: fontSize,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 1.2,
-          ),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        letter,
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: fontSize,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 1.2,
         ),
       ),
     );

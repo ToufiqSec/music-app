@@ -105,8 +105,9 @@ class PodcastRssService {
       }
     }
 
-    // Return first episode enclosure if broad Sunday Suspense query
-    if (clean.contains('sunday') || clean.contains('suspense') || clean.contains('feluda')) {
+    // Return first episode enclosure only for generic/broad show queries
+    const broadQueries = {'sunday suspense', 'sunday suspense podcast', 'sunday', 'suspense'};
+    if (broadQueries.contains(clean)) {
       final firstWithAudio = episodes.firstWhere(
         (ep) => ep.audioStreamUrl != null && ep.audioStreamUrl!.isNotEmpty,
         orElse: () => episodes.first,

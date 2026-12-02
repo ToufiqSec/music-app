@@ -25,6 +25,7 @@ class AudioProvider extends ChangeNotifier {
 
   YoutubeTrack? _currentTrack;
   List<YoutubeTrack> _playlistQueue = [];
+  List<YoutubeTrack> _unshuffledQueue = [];
   int _currentIndex = -1;
 
   bool _isPlaying = false;
@@ -55,6 +56,7 @@ class AudioProvider extends ChangeNotifier {
 
   // Download states for offline tracks
   final Map<String, double> _downloadProgress = {};
+  final Map<String, StreamSubscription<double>> _downloadSubscriptions = {};
   StreamSubscription<double>? _currentDownloadSubscription;
   Timer? _bufferingWatchdogTimer;
 
@@ -159,7 +161,9 @@ class AudioProvider extends ChangeNotifier {
   }
 
   void setCrossfadeSeconds(double seconds) {
-    _crossfadeSeconds = seconds.clamp(0.0, 5.0);
+    final clamped = seconds.clamp(0.0, 5.0);
+    if (_crossfadeSeconds == clamped) return;
+    _crossfadeSeconds = clamped;
     notifyListeners();
   }
 
@@ -255,9 +259,11 @@ class AudioProvider extends ChangeNotifier {
         _relatedEngine.markTrackPlayed(_currentTrack!.id);
       }
 
-      // 1. Repeat One
+      // 1. Repeat One: reset transition controller so subsequent loops aren't blocked
       if (_repeatMode == RepeatMode.one && _currentTrack != null) {
-        seekTo(Duration.zero);
+        _transitionController.finishCompletion();
+        _transitionController.beginRepeatRequest();
+        _audioHandler.seek(Duration.zero);
         await _audioHandler.play();
         return;
       }
@@ -441,9 +447,11 @@ class AudioProvider extends ChangeNotifier {
 
     if (queue != null) {
       _playlistQueue = List.from(queue);
+      _unshuffledQueue = List.from(queue);
       _currentIndex = _playlistQueue.indexWhere((t) => t.id == track.id);
       if (_currentIndex == -1) {
         _playlistQueue.insert(0, track);
+        _unshuffledQueue.insert(0, track);
         _currentIndex = 0;
       }
     } else {
@@ -452,6 +460,7 @@ class AudioProvider extends ChangeNotifier {
         _currentIndex = existingIdx;
       } else {
         _playlistQueue.add(track);
+        _unshuffledQueue.add(track);
         _currentIndex = _playlistQueue.length - 1;
       }
     }
@@ -591,12 +600,14 @@ class AudioProvider extends ChangeNotifier {
       _bufferingWatchdogTimer?.cancel();
       const msg = 'Skipped a track that is unavailable';
       _playbackErrorMessage = msg;
+      playbackErrorNotifier.value = msg;
       notifyListeners();
 
       // Clear error message within 2 seconds (Issue 2)
       Timer(const Duration(seconds: 2), () {
         if (_playbackErrorMessage == msg) {
           _playbackErrorMessage = null;
+          playbackErrorNotifier.value = null;
           notifyListeners();
         }
       });
@@ -688,11 +699,45 @@ class AudioProvider extends ChangeNotifier {
   void toggleShuffle() {
     _isShuffle = !_isShuffle;
     if (_isShuffle && _playlistQueue.isNotEmpty) {
+      if (_unshuffledQueue.isEmpty) {
+        _unshuffledQueue = List<YoutubeTrack>.from(_playlistQueue);
+      }
       _playlistQueue.shuffle();
       if (_currentTrack != null) {
         _currentIndex = _playlistQueue.indexWhere((t) => t.id == _currentTrack!.id);
       }
+    } else if (!_isShuffle && _unshuffledQueue.isNotEmpty) {
+      _playlistQueue = List<YoutubeTrack>.from(_unshuffledQueue);
+      if (_currentTrack != null) {
+        _currentIndex = _playlistQueue.indexWhere((t) => t.id == _currentTrack!.id);
+      }
     }
+    notifyListeners();
+  }
+
+  /// Inserts [track] immediately after the currently playing track in the queue,
+  /// or starts playing it if the queue is empty.
+  void insertTrackNext(YoutubeTrack track) {
+    if (_playlistQueue.isEmpty || _currentTrack == null) {
+      playTrack(track);
+      return;
+    }
+    _playlistQueue.removeWhere((t) => t.id == track.id);
+    final insertIdx = (_currentIndex + 1).clamp(0, _playlistQueue.length);
+    _playlistQueue.insert(insertIdx, track);
+
+    if (_unshuffledQueue.isNotEmpty) {
+      _unshuffledQueue.removeWhere((t) => t.id == track.id);
+      final unIdx = (_unshuffledQueue.indexWhere((t) => t.id == _currentTrack?.id) + 1)
+          .clamp(0, _unshuffledQueue.length);
+      _unshuffledQueue.insert(unIdx, track);
+    }
+    notifyListeners();
+  }
+
+  void setAutoplay(bool enabled) {
+    if (_autoplayEnabled == enabled) return;
+    _autoplayEnabled = enabled;
     notifyListeners();
   }
 
@@ -758,7 +803,7 @@ class AudioProvider extends ChangeNotifier {
 
   /// Downloads a track for offline storage with progress tracking & metadata preservation
   Future<void> downloadTrackForOffline(YoutubeTrack track) async {
-    if (await AudioCacheService.isTrackCached(track.id)) return;
+    if (_downloadProgress.containsKey(track.id) || await AudioCacheService.isTrackCached(track.id)) return;
 
     final streamUrl = (track.audioStreamUrl != null && track.audioStreamUrl!.isNotEmpty)
         ? track.audioStreamUrl
@@ -768,7 +813,8 @@ class AudioProvider extends ChangeNotifier {
     _downloadProgress[track.id] = 0.0;
     notifyListeners();
 
-    AudioCacheService.downloadAndCacheTrack(
+    _downloadSubscriptions[track.id]?.cancel();
+    final sub = AudioCacheService.downloadAndCacheTrack(
       track.id,
       streamUrl,
       trackMetadata: track,
@@ -779,13 +825,16 @@ class AudioProvider extends ChangeNotifier {
       },
       onDone: () {
         _downloadProgress.remove(track.id);
+        _downloadSubscriptions.remove(track.id);
         notifyListeners();
       },
       onError: (_) {
         _downloadProgress.remove(track.id);
+        _downloadSubscriptions.remove(track.id);
         notifyListeners();
       },
     );
+    _downloadSubscriptions[track.id] = sub;
   }
 
   @override
@@ -794,6 +843,10 @@ class AudioProvider extends ChangeNotifier {
       sub.cancel();
     }
     _subscriptions.clear();
+    for (final sub in _downloadSubscriptions.values) {
+      sub.cancel();
+    }
+    _downloadSubscriptions.clear();
     _bufferingWatchdogTimer?.cancel();
     _sleepTimer?.cancel();
     _seekDebounceTimer?.cancel();

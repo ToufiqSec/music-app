@@ -27,6 +27,15 @@ class PlaybackTransitionController {
     return _requestId;
   }
 
+  /// Advances the request ID and clears the completed state for RepeatMode.one,
+  /// allowing the track to loop continuously without being blocked on subsequent completions.
+  int beginRepeatRequest() {
+    _requestId++;
+    _isCompleting = false;
+    _completedRequestId = -1;
+    return _requestId;
+  }
+
   /// Returns true only if [requestId] is still the latest active request.
   bool isCurrentRequest(int requestId) => requestId == _requestId;
 

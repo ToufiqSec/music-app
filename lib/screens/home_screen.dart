@@ -214,6 +214,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
   String _activeFilter = 'All';
   bool _isLoadingContent = false;
   Timer? _greetingRefreshTimer;
+  Timer? _cacheSaveDebounceTimer;
   int _contentLoadEpoch = 0;
   String? _lastShownPlaybackError;
 
@@ -272,6 +273,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _greetingRefreshTimer?.cancel();
+    _cacheSaveDebounceTimer?.cancel();
     super.dispose();
   }
 
@@ -509,19 +511,23 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
   }
 
   void _saveCurrentCache() {
-    HomeSectionCacheStore.save(
-      _activeFilter,
-      HomeCachedData(
-        quickPicks: _quickPickTracks,
-        carousel1: _carousel1Tracks,
-        carousel2: _carousel2Tracks,
-        carousel3: _carousel3Tracks,
-        carousel4: _carousel4Tracks,
-        carousel5: _carousel5Tracks,
-        carousel6: _carousel6Tracks,
-        timestamp: DateTime.now(),
-      ),
-    );
+    _cacheSaveDebounceTimer?.cancel();
+    _cacheSaveDebounceTimer = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      HomeSectionCacheStore.save(
+        _activeFilter,
+        HomeCachedData(
+          quickPicks: _quickPickTracks,
+          carousel1: _carousel1Tracks,
+          carousel2: _carousel2Tracks,
+          carousel3: _carousel3Tracks,
+          carousel4: _carousel4Tracks,
+          carousel5: _carousel5Tracks,
+          carousel6: _carousel6Tracks,
+          timestamp: DateTime.now(),
+        ),
+      );
+    });
   }
 
   void _prefetchNextImages(List<YoutubeTrack> tracks, [int count = 6]) {
@@ -557,7 +563,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
     if (name.isNotEmpty && name != 'Guest' && name != 'Music Lover') {
       return 'Hey ${name.split(' ').first} !';
     }
-    return 'Hey Sabrina !';
+    return 'Welcome !';
   }
 
   @override
@@ -2187,7 +2193,15 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                 title: Text('Play Next', style: AppTextStyles.bodyMedium),
                 onTap: () {
                   Navigator.pop(ctx);
-                  audioProvider.playTrack(track);
+                  audioProvider.insertTrackNext(track);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Playing next: ${track.title}', style: AppTextStyles.bodySmall),
+                      backgroundColor: AppColors.surface1,
+                      behavior: SnackBarBehavior.floating,
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
                 },
               ),
               ListTile(
@@ -2211,21 +2225,24 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                   audioProvider.isTrackLiked(track.id) ? 'Unlike Song' : 'Like Song',
                   style: AppTextStyles.bodyMedium,
                 ),
-                onTap: () {
+                onTap: () async {
                   Navigator.pop(ctx);
-                  audioProvider.toggleFavorite(track);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        audioProvider.isTrackLiked(track.id)
-                            ? 'Removed from Liked Songs'
-                            : 'Added to Liked Songs',
-                        style: AppTextStyles.bodySmall,
+                  final isLiked = await audioProvider.toggleFavorite(track);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          isLiked
+                              ? 'Added to Liked Songs'
+                              : 'Removed from Liked Songs',
+                          style: AppTextStyles.bodySmall,
+                        ),
+                        backgroundColor: AppColors.surface1,
+                        behavior: SnackBarBehavior.floating,
+                        duration: const Duration(seconds: 2),
                       ),
-                      backgroundColor: AppColors.surface1,
-                      duration: const Duration(seconds: 1),
-                    ),
-                  );
+                    );
+                  }
                 },
               ),
             ],
