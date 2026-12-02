@@ -812,10 +812,15 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16.0),
               child: FeaturedBanner(
-                title: 'Sunday Suspense',
-                metaText: 'Mirchi Bangla • Audio Thrillers & Mystery',
+                title: CuratedTracks.featuredPodcasts.isNotEmpty
+                    ? CuratedTracks.featuredPodcasts.first.title
+                    : 'Sunday Suspense',
+                metaText: CuratedTracks.featuredPodcasts.isNotEmpty
+                    ? CuratedTracks.featuredPodcasts.first.artist
+                    : 'Mirchi Bangla • Audio Thrillers & Mystery',
                 actionLabel: 'Play All',
-                imageUrl: CuratedTracks.featuredPodcasts.first.thumbnailUrl.isNotEmpty
+                imageUrl: CuratedTracks.featuredPodcasts.isNotEmpty &&
+                        CuratedTracks.featuredPodcasts.first.thumbnailUrl.isNotEmpty
                     ? CuratedTracks.featuredPodcasts.first.thumbnailUrl
                     : 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=800&q=80',
                 onActionTap: () {
@@ -829,21 +834,32 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             ),
             const SizedBox(height: 20),
           ] else ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: FeaturedBanner(
-                title: '$_activeFilter Mixes',
-                metaText: 'Curated for your current mood',
-                actionLabel: 'Play All',
-                imageUrl: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=800&q=80',
-                onActionTap: () {
-                  HapticFeedback.lightImpact();
-                  final tracks = _getCarousel1Tracks();
-                  if (tracks.isNotEmpty) {
-                    audioProvider.playTrack(tracks.first, tracks);
-                  }
-                },
-              ),
+            Builder(
+              builder: (context) {
+                final filterTracks = _getCarousel1Tracks();
+                final leadTrack = filterTracks.isNotEmpty ? filterTracks.first : null;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  child: FeaturedBanner(
+                    title: leadTrack != null
+                        ? _cleanTrackTitle(leadTrack.title)
+                        : '$_activeFilter Mixes',
+                    metaText: leadTrack != null
+                        ? '${leadTrack.artist} • $_activeFilter Mix'
+                        : 'Curated for your current mood',
+                    actionLabel: 'Play All',
+                    imageUrl: (leadTrack != null && leadTrack.thumbnailUrl.isNotEmpty)
+                        ? leadTrack.thumbnailUrl
+                        : CuratedTracks.trendingTracks.first.thumbnailUrl,
+                    onActionTap: () {
+                      HapticFeedback.lightImpact();
+                      if (filterTracks.isNotEmpty) {
+                        audioProvider.playTrack(filterTracks.first, filterTracks);
+                      }
+                    },
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 20),
           ],

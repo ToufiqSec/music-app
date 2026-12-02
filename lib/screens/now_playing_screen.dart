@@ -8,6 +8,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../providers/audio_provider.dart';
 import '../core/services/audio_cache_service.dart';
 import '../core/services/artwork_palette_service.dart';
+import '../core/services/curated_tracks.dart';
 import '../core/services/lyrics_service.dart';
 import '../core/services/lyrics_transliteration_service.dart';
 import '../core/services/taste_engine.dart';
@@ -1099,6 +1100,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
   // SECTION 9: EXPLORE CAROUSEL
   // ===========================================================================
   Widget _buildExploreCarousel(BuildContext context, YoutubeTrack track, AudioProvider audio) {
+    final cokeStudioLead = CuratedTracks.trendingTracks.firstWhere(
+      (t) => t.title.toLowerCase().contains('pasoori') || t.artist.toLowerCase().contains('ali sethi'),
+      orElse: () => CuratedTracks.arRahmanTracks.first,
+    );
     final exploreCards = [
       {
         'title': 'Songs by ${track.artist}',
@@ -1108,17 +1113,17 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       {
         'title': 'More from Coke Studio',
         'query': 'Coke Studio Season trending songs',
-        'imageUrl': 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=400&q=80',
+        'imageUrl': cokeStudioLead.thumbnailUrl,
       },
       {
         'title': 'Similar to ${track.title}',
         'query': '${track.title} similar song',
-        'imageUrl': 'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=400&q=80',
+        'imageUrl': CuratedTracks.madeForYouTracks.first.thumbnailUrl,
       },
       {
         'title': 'Top Chartbusters',
         'query': 'trending hits billboard 2026',
-        'imageUrl': 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=400&q=80',
+        'imageUrl': CuratedTracks.trendingTracks.first.thumbnailUrl,
       },
     ];
 
