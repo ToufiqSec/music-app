@@ -37,6 +37,7 @@ class AudioProvider extends ChangeNotifier {
   bool _autoplayEnabled = true;
   double _crossfadeSeconds = 2.0;
   int _lastSavedPositionSecond = 0;
+  String _activeQualityLabel = 'Stream';
 
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
@@ -95,6 +96,7 @@ class AudioProvider extends ChangeNotifier {
   RepeatMode get repeatMode => _repeatMode;
   bool get autoplayEnabled => _autoplayEnabled;
   double get crossfadeSeconds => _crossfadeSeconds;
+  String get activeQualityLabel => _activeQualityLabel;
 
   // Sleep Timer
   Timer? _sleepTimer;
@@ -547,6 +549,7 @@ class AudioProvider extends ChangeNotifier {
       }
 
       resolvedUrl = resolution.url!;
+      _activeQualityLabel = resolution.qualityLabel;
 
       // 2. Play via AudioHandler with automated fallback recovery (Requirement A2.3 & A2.4)
       try {

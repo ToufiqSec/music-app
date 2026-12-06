@@ -96,77 +96,28 @@ class LyricsService {
     final cleanTitle = cleanTrackTitle(title);
     final cleanArtist = artist.split(',')[0].split('&')[0].trim();
 
-    // 3. LRCLIB Synced Lyrics API
-    try {
-      final uri = Uri.https('lrclib.net', '/api/get', {
-        'track_name': cleanTitle,
-        'artist_name': cleanArtist,
-        if (durationSeconds > 0) 'duration': durationSeconds.toString(),
-      });
+    // 3. Modular LyricsProvider Waterfall (Echo Music `:lyrics` pattern)
+    final providers = <LyricsProvider>[
+      LrcLibExactLyricsProvider(),
+      LrcLibSearchLyricsProvider(),
+    ];
 
-      final response = await http.get(uri, headers: {
-        'User-Agent': 'MusicApp/1.0 (https://github.com/ToufiqSec/music-app)',
-      }).timeout(const Duration(seconds: 5));
-
-      if (response.statusCode == 200) {
-        final data = json.decode(utf8.decode(response.bodyBytes));
-        final syncedLrc = data['syncedLyrics'] as String?;
-        final plainLyrics = data['plainLyrics'] as String?;
-
-        if (syncedLrc != null && syncedLrc.isNotEmpty) {
-          final parsed = parseLrc(syncedLrc);
-          if (parsed.isNotEmpty) {
-            final result = LyricsResult(isSynced: true, syncedLines: parsed, provider: 'LRCLIB');
-            await _saveToDisk(trackId, result);
-            _memCache[trackId] = result;
-            return result;
-          }
-        }
-
-        if (plainLyrics != null && plainLyrics.isNotEmpty) {
-          final result = LyricsResult(isSynced: false, plainLyrics: plainLyrics, provider: 'LRCLIB');
+    for (final provider in providers) {
+      try {
+        final result = await provider.fetch(
+          cleanTitle: cleanTitle,
+          cleanArtist: cleanArtist,
+          durationSeconds: durationSeconds,
+        );
+        if (result != null) {
           await _saveToDisk(trackId, result);
           _memCache[trackId] = result;
           return result;
         }
+      } catch (e) {
+        debugPrint('[LyricsService] ${provider.providerName} error: $e');
       }
-    } catch (e) {
-      debugPrint('[LyricsService] LRCLIB get error: $e');
     }
-
-    // 4. Fallback search on LRCLIB without strict duration
-    try {
-      final searchUri = Uri.https('lrclib.net', '/api/search', {
-        'q': '$cleanTitle $cleanArtist',
-      });
-      final sResponse = await http.get(searchUri, headers: {
-        'User-Agent': 'MusicApp/1.0',
-      }).timeout(const Duration(seconds: 4));
-
-      if (sResponse.statusCode == 200) {
-        final list = json.decode(utf8.decode(sResponse.bodyBytes)) as List<dynamic>? ?? [];
-        if (list.isNotEmpty) {
-          final first = list[0];
-          final syncedLrc = first['syncedLyrics'] as String?;
-          final plainLyrics = first['plainLyrics'] as String?;
-
-          if (syncedLrc != null && syncedLrc.isNotEmpty) {
-            final parsed = parseLrc(syncedLrc);
-            if (parsed.isNotEmpty) {
-              final result = LyricsResult(isSynced: true, syncedLines: parsed, provider: 'LRCLIB Search');
-              await _saveToDisk(trackId, result);
-              _memCache[trackId] = result;
-              return result;
-            }
-          } else if (plainLyrics != null && plainLyrics.isNotEmpty) {
-            final result = LyricsResult(isSynced: false, plainLyrics: plainLyrics, provider: 'LRCLIB Search');
-            await _saveToDisk(trackId, result);
-            _memCache[trackId] = result;
-            return result;
-          }
-        }
-      }
-    } catch (_) {}
 
     return null;
   }
@@ -215,5 +166,90 @@ class LyricsService {
       };
       await cacheFile.writeAsString(json.encode(map));
     } catch (_) {}
+  }
+}
+
+/// Modular Lyrics Provider contract (Echo Music `:lyrics` architecture).
+abstract class LyricsProvider {
+  String get providerName;
+  Future<LyricsResult?> fetch({
+    required String cleanTitle,
+    required String cleanArtist,
+    int durationSeconds = 0,
+  });
+}
+
+class LrcLibExactLyricsProvider implements LyricsProvider {
+  @override
+  String get providerName => 'LRCLIB';
+
+  @override
+  Future<LyricsResult?> fetch({
+    required String cleanTitle,
+    required String cleanArtist,
+    int durationSeconds = 0,
+  }) async {
+    final uri = Uri.https('lrclib.net', '/api/get', {
+      'track_name': cleanTitle,
+      'artist_name': cleanArtist,
+      if (durationSeconds > 0) 'duration': durationSeconds.toString(),
+    });
+
+    final response = await http.get(uri, headers: {
+      'User-Agent': 'MusicApp/1.0 (https://github.com/ToufiqSec/music-app)',
+    }).timeout(const Duration(seconds: 5));
+
+    if (response.statusCode != 200) return null;
+    final data = json.decode(utf8.decode(response.bodyBytes));
+    final syncedLrc = data['syncedLyrics'] as String?;
+    final plainLyrics = data['plainLyrics'] as String?;
+
+    if (syncedLrc != null && syncedLrc.isNotEmpty) {
+      final parsed = LyricsService.parseLrc(syncedLrc);
+      if (parsed.isNotEmpty) {
+        return LyricsResult(isSynced: true, syncedLines: parsed, provider: providerName);
+      }
+    }
+    if (plainLyrics != null && plainLyrics.isNotEmpty) {
+      return LyricsResult(isSynced: false, plainLyrics: plainLyrics, provider: providerName);
+    }
+    return null;
+  }
+}
+
+class LrcLibSearchLyricsProvider implements LyricsProvider {
+  @override
+  String get providerName => 'LRCLIB Search';
+
+  @override
+  Future<LyricsResult?> fetch({
+    required String cleanTitle,
+    required String cleanArtist,
+    int durationSeconds = 0,
+  }) async {
+    final searchUri = Uri.https('lrclib.net', '/api/search', {
+      'q': '$cleanTitle $cleanArtist',
+    });
+    final sResponse = await http.get(searchUri, headers: {
+      'User-Agent': 'MusicApp/1.0',
+    }).timeout(const Duration(seconds: 4));
+
+    if (sResponse.statusCode != 200) return null;
+    final list = json.decode(utf8.decode(sResponse.bodyBytes)) as List<dynamic>? ?? [];
+    if (list.isEmpty) return null;
+
+    final first = list[0];
+    final syncedLrc = first['syncedLyrics'] as String?;
+    final plainLyrics = first['plainLyrics'] as String?;
+
+    if (syncedLrc != null && syncedLrc.isNotEmpty) {
+      final parsed = LyricsService.parseLrc(syncedLrc);
+      if (parsed.isNotEmpty) {
+        return LyricsResult(isSynced: true, syncedLines: parsed, provider: providerName);
+      }
+    } else if (plainLyrics != null && plainLyrics.isNotEmpty) {
+      return LyricsResult(isSynced: false, plainLyrics: plainLyrics, provider: providerName);
+    }
+    return null;
   }
 }

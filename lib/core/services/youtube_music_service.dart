@@ -6,6 +6,7 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import '../../features/music/models/music_models.dart';
 import '../crypto/des_ecb.dart';
 import 'audio_cache_service.dart';
+import 'audio_source_provider.dart';
 import 'curated_tracks.dart';
 
 class CachedStreamItem {
@@ -194,30 +195,21 @@ class YoutubeMusicService {
         }
       } catch (_) {}
     } else {
-      // For general music:
-      // First, query JioSaavn for instant lossless 320kbps CDN playback
-      try {
-        final saavnTracks = await _searchJioSaavn(cleanQuery);
-        for (final track in saavnTracks) {
-          final key = '${track.title.toLowerCase()}_${track.artist.toLowerCase()}';
-          if (!seenKeys.contains(key)) {
-            seenKeys.add(key);
-            results.add(track);
-          }
-        }
-      } catch (_) {}
+      // For general music: query JioSaavn & YouTube in parallel for fast discovery
+      final parallelResults = await Future.wait<List<YoutubeTrack>>([
+        _searchJioSaavn(cleanQuery).catchError((_) => <YoutubeTrack>[]),
+        _searchYouTube(cleanQuery).catchError((_) => <YoutubeTrack>[]),
+      ]);
 
-      // Supplement & fallback to YouTube global audio search
-      try {
-        final ytTracks = await _searchYouTube(cleanQuery);
-        for (final track in ytTracks) {
+      for (final batch in parallelResults) {
+        for (final track in batch) {
           final key = '${track.title.toLowerCase()}_${track.artist.toLowerCase()}';
           if (!seenKeys.contains(key)) {
             seenKeys.add(key);
             results.add(track);
           }
         }
-      } catch (_) {}
+      }
     }
 
     return results;
@@ -381,10 +373,13 @@ class YoutubeMusicService {
     _streamCache.remove(trackId);
   }
 
-  /// Resolves the direct playable audio stream URL (with expiry validation & universal AAC hardware decoding).
+  /// Resolves the direct playable audio stream URL (with expiry validation & confidence matching).
   Future<String?> getAudioStreamUrl(
     String trackId, {
     String? fallbackQuery,
+    String? targetTitle,
+    String? targetArtist,
+    int targetDurationSeconds = 0,
     bool forceRefresh = false,
   }) async {
     // -1. Direct enclosure / web URL
@@ -446,10 +441,20 @@ class YoutubeMusicService {
           if (q.isEmpty) continue;
           try {
             final saavnTracks = await _searchJioSaavn(q);
-            if (saavnTracks.isNotEmpty && saavnTracks.first.audioStreamUrl != null) {
-              final url = saavnTracks.first.audioStreamUrl!;
+            final matched = (targetTitle != null && targetTitle.trim().isNotEmpty)
+                ? AudioSourceMatcher.pickBestMatch(
+                    targetTitle: targetTitle,
+                    targetArtist: targetArtist ?? '',
+                    targetDurationSeconds: targetDurationSeconds,
+                    candidates: saavnTracks,
+                  )
+                : (saavnTracks.isNotEmpty && saavnTracks.first.audioStreamUrl != null
+                    ? saavnTracks.first
+                    : null);
+            if (matched != null && matched.audioStreamUrl != null) {
+              final url = matched.audioStreamUrl!;
               _cacheStream(trackId, url);
-              debugPrint('[StreamResolver] Resolved lossless JioSaavn stream for "$q"');
+              debugPrint('[StreamResolver] Resolved verified JioSaavn stream for "$q" -> "${matched.title}"');
               return url;
             }
           } catch (e) {

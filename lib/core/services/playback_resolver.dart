@@ -10,22 +10,26 @@ class PlaybackResolutionResult {
   final bool isPlayable;
   final String? failureReason;
   final String sourceType; // 'local_cache', 'direct_enclosure', 'youtube_stream', 'fallback_search'
+  final String qualityLabel;
 
   const PlaybackResolutionResult({
     this.url,
     required this.isPlayable,
     this.failureReason,
     required this.sourceType,
+    this.qualityLabel = 'Stream',
   });
 
   factory PlaybackResolutionResult.success({
     required String url,
     required String sourceType,
+    String qualityLabel = 'Stream',
   }) {
     return PlaybackResolutionResult(
       url: url,
       isPlayable: true,
       sourceType: sourceType,
+      qualityLabel: qualityLabel,
     );
   }
 
@@ -35,6 +39,7 @@ class PlaybackResolutionResult {
       isPlayable: false,
       failureReason: reason,
       sourceType: sourceType,
+      qualityLabel: 'Unavailable',
     );
   }
 }
@@ -87,6 +92,21 @@ class PlaybackResolver {
       return trimmed.replaceFirst('http://', 'https://');
     }
     return trimmed;
+  }
+
+  /// Validates that an HTTP Content-Type header represents playable media
+  /// rather than an HTML challenge, login page, or JSON error response (PLY-04).
+  static bool isValidAudioContentType(String? contentType) {
+    if (contentType == null || contentType.trim().isEmpty) return true;
+    final ct = contentType.toLowerCase();
+    if (ct.contains('text/html') ||
+        ct.contains('application/json') ||
+        ct.contains('text/plain') ||
+        ct.contains('application/xml') ||
+        ct.contains('text/xml')) {
+      return false;
+    }
+    return true;
   }
 
   /// Verifies the URL does not point to an HTML webpage (Requirement A4.2)
@@ -163,7 +183,12 @@ class PlaybackResolver {
           }
 
           if (getResp.statusCode >= 200 && getResp.statusCode < 300) {
+            final ct = getResp.headers.value(HttpHeaders.contentTypeHeader);
             await getResp.drain<void>().catchError((_) {});
+            if (!isValidAudioContentType(ct)) {
+              debugPrint('[PlaybackResolver] Rejected non-audio Content-Type ($ct) on GET probe');
+              return null;
+            }
             return upgradeToHttps(currentUri.toString());
           }
           await getResp.drain<void>().catchError((_) {});
@@ -186,7 +211,12 @@ class PlaybackResolver {
         }
 
         if (response.statusCode >= 200 && response.statusCode < 300) {
+          final ct = response.headers.value(HttpHeaders.contentTypeHeader);
           await response.drain<void>().catchError((_) {});
+          if (!isValidAudioContentType(ct)) {
+            debugPrint('[PlaybackResolver] Rejected non-audio Content-Type ($ct) on HEAD probe');
+            return null;
+          }
           return upgradeToHttps(currentUri.toString());
         }
 
@@ -307,6 +337,9 @@ class PlaybackResolver {
       final streamUrl = await musicService.getAudioStreamUrl(
         track.id,
         fallbackQuery: fallbackQuery,
+        targetTitle: track.title,
+        targetArtist: track.artist,
+        targetDurationSeconds: track.durationSeconds,
         forceRefresh: forceRefresh,
       );
 
@@ -318,10 +351,12 @@ class PlaybackResolver {
             secureUrl = preResolved;
           }
         }
-        debugPrint('[PlaybackResolver] Resolved streaming URL: $secureUrl');
+        final isSaavn = secureUrl.contains('saavncdn.com');
+        debugPrint('[PlaybackResolver] Resolved streaming URL (${isSaavn ? "AAC 320kbps" : "Adaptive Stream"})');
         return PlaybackResolutionResult.success(
           url: secureUrl,
-          sourceType: 'youtube_stream',
+          sourceType: isSaavn ? 'jiosaavn_stream' : 'youtube_stream',
+          qualityLabel: isSaavn ? 'AAC 320 kbps' : 'Adaptive Stream',
         );
       }
     } catch (e) {
