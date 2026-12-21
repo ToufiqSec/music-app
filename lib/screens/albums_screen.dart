@@ -21,6 +21,9 @@ class AlbumData {
   final String artist;
   final String coverUrl;
   final int trackCount;
+  final String? year;
+  final String? language;
+  final String? subtitle;
   final List<YoutubeTrack> tracks;
 
   const AlbumData({
@@ -29,10 +32,28 @@ class AlbumData {
     required this.artist,
     required this.coverUrl,
     required this.trackCount,
+    this.year,
+    this.language,
+    this.subtitle,
     required this.tracks,
   });
 
   bool get isPersonalPlaylist => id.startsWith('user_pl_');
+
+  String get metaSummary {
+    final parts = <String>[];
+    if (year != null && year!.trim().isNotEmpty) {
+      parts.add(year!.trim());
+    }
+    if (language != null && language!.trim().isNotEmpty) {
+      final lang = language!.trim();
+      parts.add(lang[0].toUpperCase() + lang.substring(1).toLowerCase());
+    }
+    if (trackCount > 0) {
+      parts.add('$trackCount ${trackCount == 1 ? 'track' : 'tracks'}');
+    }
+    return parts.join(' • ');
+  }
 }
 
 class _CategoryFilter {
@@ -47,6 +68,8 @@ class _CategoryFilter {
   });
 }
 
+enum _AlbumSortMode { featured, titleAZ, artistAZ }
+
 class AlbumsScreen extends StatefulWidget {
   const AlbumsScreen({super.key});
 
@@ -58,9 +81,16 @@ class _AlbumsScreenState extends State<AlbumsScreen>
     with SingleTickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
   late final AnimationController _shimmerController;
+
   String _filterQuery = '';
   List<AlbumData> _dynamicAlbums = [];
+  final Map<String, List<AlbumData>> _categoryCache = {};
+  final Map<String, List<YoutubeTrack>> _tracksCache = {};
+
   bool _isLoadingDynamicAlbums = false;
+  String? _loadingQuickPlayAlbumId;
+  bool _isGridView = true;
+  _AlbumSortMode _sortMode = _AlbumSortMode.featured;
   Timer? _searchDebounce;
   int _selectedCategoryIndex = 0;
 
@@ -120,8 +150,16 @@ class _AlbumsScreenState extends State<AlbumsScreen>
     super.dispose();
   }
 
-  /// Fetches real trending albums from JioSaavn catalog
-  Future<void> _fetchDynamicAlbums(String query) async {
+  String _upgradeArtworkUrl(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '';
+    return raw
+        .trim()
+        .replaceAll('50x50', '500x500')
+        .replaceAll('150x150', '500x500');
+  }
+
+  /// Fetches real trending albums from JioSaavn catalog with instant in-memory cache
+  Future<void> _fetchDynamicAlbums(String query, {bool forceRefresh = false}) async {
     if (query == '__playlists__') {
       if (mounted) {
         setState(() {
@@ -132,14 +170,26 @@ class _AlbumsScreenState extends State<AlbumsScreen>
       return;
     }
 
+    final cleanQuery = query.trim().isNotEmpty ? query.trim() : 'trending 2026';
+    final cacheKey = cleanQuery.toLowerCase();
+
+    if (!forceRefresh && _categoryCache.containsKey(cacheKey)) {
+      if (mounted) {
+        setState(() {
+          _dynamicAlbums = _categoryCache[cacheKey]!;
+          _isLoadingDynamicAlbums = false;
+        });
+      }
+      return;
+    }
+
     if (mounted) {
       setState(() => _isLoadingDynamicAlbums = true);
     }
-    final cleanQuery = query.trim().isNotEmpty ? query.trim() : 'trending 2026';
 
     try {
       final uri = Uri.parse(
-        'https://www.jiosaavn.com/api.php?__call=search.getAlbumResults&_format=json&cc=in&n=20&p=1&q=${Uri.encodeComponent(cleanQuery)}',
+        'https://www.jiosaavn.com/api.php?__call=search.getAlbumResults&_format=json&cc=in&n=24&p=1&q=${Uri.encodeComponent(cleanQuery)}',
       );
       final response = await http.get(uri, headers: {
         'User-Agent':
@@ -152,9 +202,11 @@ class _AlbumsScreenState extends State<AlbumsScreen>
         final results = data['results'] as List<dynamic>? ?? [];
 
         final fetched = <AlbumData>[];
+        final seenIds = <String>{};
+
         for (final item in results) {
           final rawId = item['albumid']?.toString() ?? '';
-          if (rawId.isEmpty) continue;
+          if (rawId.isEmpty || !seenIds.add(rawId)) continue;
 
           final title = _unescapeHtml(
             item['title']?.toString() ?? item['text']?.toString() ?? 'Album',
@@ -162,23 +214,31 @@ class _AlbumsScreenState extends State<AlbumsScreen>
           final artist = _unescapeHtml(
             item['primary_artists']?.toString() ??
                 item['music']?.toString() ??
+                item['more_info']?['music']?.toString() ??
                 'Various Artists',
           );
-          var image = item['image']?.toString() ?? '';
-          if (image.contains('150x150')) {
-            image = image.replaceAll('150x150', '500x500');
-          }
+          final image = _upgradeArtworkUrl(item['image']?.toString());
+          final year = item['year']?.toString();
+          final language = item['language']?.toString();
+          final subtitle = item['subtitle']?.toString();
 
           fetched.add(
             AlbumData(
               id: 'saavn_album_$rawId',
               title: title,
-              artist: artist,
+              artist: artist.isNotEmpty ? artist : 'Various Artists',
               coverUrl: image,
-              trackCount: 0, // Loaded dynamically on tap
-              tracks: [],
+              trackCount: 0, // Loaded on tap & cached
+              year: year,
+              language: language,
+              subtitle: subtitle != null ? _unescapeHtml(subtitle) : null,
+              tracks: const [],
             ),
           );
+        }
+
+        if (fetched.isNotEmpty) {
+          _categoryCache[cacheKey] = fetched;
         }
 
         if (mounted) {
@@ -200,10 +260,10 @@ class _AlbumsScreenState extends State<AlbumsScreen>
 
   Future<void> _onRefresh() async {
     HapticFeedback.lightImpact();
-    final activeQuery = _filterQuery.trim().length >= 3
+    final activeQuery = _filterQuery.trim().length >= 2
         ? _filterQuery.trim()
         : _categories[_selectedCategoryIndex].query;
-    await _fetchDynamicAlbums(activeQuery);
+    await _fetchDynamicAlbums(activeQuery, forceRefresh: true);
   }
 
   void _onCategorySelected(int index) {
@@ -218,21 +278,54 @@ class _AlbumsScreenState extends State<AlbumsScreen>
   }
 
   void _onSearchChanged(String val) {
-    setState(() => _filterQuery = val.trim());
+    final trimmed = val.trim();
+    setState(() => _filterQuery = trimmed);
     _searchDebounce?.cancel();
-    if (val.trim().length >= 3) {
-      _searchDebounce = Timer(const Duration(milliseconds: 550), () {
-        _fetchDynamicAlbums(val.trim());
+    if (trimmed.length >= 2) {
+      _searchDebounce = Timer(const Duration(milliseconds: 500), () {
+        _fetchDynamicAlbums(trimmed);
       });
-    } else if (val.trim().isEmpty) {
+    } else if (trimmed.isEmpty) {
       _fetchDynamicAlbums(_categories[_selectedCategoryIndex].query);
     }
   }
 
+  void _onSearchSubmitted(String val) {
+    _searchDebounce?.cancel();
+    final trimmed = val.trim();
+    if (trimmed.isEmpty) {
+      _fetchDynamicAlbums(_categories[_selectedCategoryIndex].query);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _filterQuery = trimmed);
+    _fetchDynamicAlbums(trimmed, forceRefresh: true);
+  }
+
   void _clearSearch() {
     HapticFeedback.lightImpact();
+    _searchDebounce?.cancel();
     _searchController.clear();
     _onSearchChanged('');
+  }
+
+  void _cycleSortMode() {
+    HapticFeedback.selectionClick();
+    setState(() {
+      const values = _AlbumSortMode.values;
+      _sortMode = values[(_sortMode.index + 1) % values.length];
+    });
+  }
+
+  String get _sortLabel {
+    switch (_sortMode) {
+      case _AlbumSortMode.featured:
+        return 'Featured';
+      case _AlbumSortMode.titleAZ:
+        return 'Title A–Z';
+      case _AlbumSortMode.artistAZ:
+        return 'Artist A–Z';
+    }
   }
 
   String _unescapeHtml(String text) {
@@ -240,13 +333,16 @@ class _AlbumsScreenState extends State<AlbumsScreen>
         .replaceAll('&quot;', '"')
         .replaceAll('&amp;', '&')
         .replaceAll('&#039;', "'")
+        .replaceAll('&apos;', "'")
         .replaceAll('&lt;', '<')
         .replaceAll('&gt;', '>');
   }
 
   String _formatTotalDuration(List<YoutubeTrack> tracks) {
-    final totalSeconds =
-        tracks.fold<int>(0, (sum, t) => sum + (t.durationSeconds > 0 ? t.durationSeconds : 0));
+    final totalSeconds = tracks.fold<int>(
+      0,
+      (sum, t) => sum + (t.durationSeconds > 0 ? t.durationSeconds : 0),
+    );
     if (totalSeconds <= 0) return '';
     final hours = totalSeconds ~/ 3600;
     final minutes = (totalSeconds % 3600) ~/ 60;
@@ -256,79 +352,106 @@ class _AlbumsScreenState extends State<AlbumsScreen>
     return '$minutes min';
   }
 
-  List<AlbumData> _getAlbums(AudioProvider audio) {
-    final List<AlbumData> albums = [];
-
-    // 1. User Created Playlists / Albums
+  List<AlbumData> _getPersonalPlaylists(AudioProvider audio) {
+    final playlists = <AlbumData>[];
     for (final entry in audio.userPlaylists.entries) {
-      final name = entry.key;
-      albums.add(
+      playlists.add(
         AlbumData(
-          id: 'user_pl_$name',
-          title: name,
+          id: 'user_pl_${entry.key}',
+          title: entry.key,
           artist: 'Personal Playlist',
           coverUrl: '',
           trackCount: entry.value.length,
-          tracks: [],
+          tracks: const [],
         ),
       );
     }
+    return playlists;
+  }
 
-    // If User Selected "My Records" chip, only show user playlists & curated records
-    if (_categories[_selectedCategoryIndex].query == '__playlists__') {
-      if (albums.isEmpty) {
-        albums.addAll(_getCuratedFallbackAlbums());
-      }
-      if (_filterQuery.isEmpty) return albums;
+  List<AlbumData> _getCatalogAlbums(AudioProvider audio) {
+    final isMyRecords =
+        _categories[_selectedCategoryIndex].query == '__playlists__';
+
+    List<AlbumData> source;
+    if (isMyRecords) {
+      final personal = _getPersonalPlaylists(audio);
+      source = personal.isNotEmpty ? personal : _getCuratedFallbackAlbums();
+    } else if (_dynamicAlbums.isNotEmpty) {
+      source = List<AlbumData>.from(_dynamicAlbums);
+    } else {
+      source = _getCuratedFallbackAlbums();
+    }
+
+    if (_filterQuery.isNotEmpty) {
       final q = _filterQuery.toLowerCase();
-      return albums
+      final filtered = source
           .where((a) =>
               a.title.toLowerCase().contains(q) ||
               a.artist.toLowerCase().contains(q))
           .toList();
+      // If API returned albums matching the query (even by track/subtitle), keep them
+      source = filtered.isNotEmpty
+          ? filtered
+          : (_dynamicAlbums.isNotEmpty && !isMyRecords
+              ? List<AlbumData>.from(_dynamicAlbums)
+              : filtered);
     }
 
-    // 2. Dynamic Catalog Albums from API
-    if (_dynamicAlbums.isNotEmpty) {
-      albums.addAll(_dynamicAlbums);
-    } else {
-      // Curated Fallbacks if API request is pending or offline
-      albums.addAll(_getCuratedFallbackAlbums());
+    if (_sortMode == _AlbumSortMode.titleAZ) {
+      source.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    } else if (_sortMode == _AlbumSortMode.artistAZ) {
+      source.sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
     }
 
-    if (_filterQuery.isEmpty) return albums;
-    final q = _filterQuery.toLowerCase();
-    return albums
-        .where((a) =>
-            a.title.toLowerCase().contains(q) ||
-            a.artist.toLowerCase().contains(q))
-        .toList();
+    return source;
   }
 
+  /// High-quality 1:1 album artwork fallback catalog using existing curated tracks
   List<AlbumData> _getCuratedFallbackAlbums() {
     return [
       AlbumData(
-        id: 'curated_midnight',
-        title: 'Midnight Melancholy',
-        artist: 'Late Night Session',
-        coverUrl: 'https://i.ytimg.com/vi/aJOTlE1K90k/hqdefault.jpg',
-        trackCount: CuratedTracks.lateNightTracks.length,
-        tracks: CuratedTracks.lateNightTracks,
+        id: 'curated_popular_albums',
+        title: 'Iconic Bollywood Soundtracks',
+        artist: 'A.R. Rahman, Arijit Singh, Pritam',
+        coverUrl:
+            'https://c.saavncdn.com/430/Aashiqui-2-Hindi-2013-500x500.jpg',
+        trackCount: CuratedTracks.popularAlbumsTracks.length,
+        year: '2026',
+        language: 'Hindi',
+        tracks: CuratedTracks.popularAlbumsTracks,
       ),
       AlbumData(
-        id: 'curated_sunset',
-        title: 'Sunset Acoustic Vibes',
-        artist: 'Acoustic Sessions',
-        coverUrl: 'https://i.ytimg.com/vi/yKNxeF4KMsY/hqdefault.jpg',
-        trackCount: CuratedTracks.chillTracks.length,
-        tracks: CuratedTracks.chillTracks,
+        id: 'curated_rockstar_era',
+        title: 'Timeless Soul & Anthems',
+        artist: 'A.R. Rahman, Mohit Chauhan',
+        coverUrl:
+            'https://c.saavncdn.com/408/Rockstar-Hindi-2011-20221212023139-500x500.jpg',
+        trackCount: CuratedTracks.arRahmanTracks.length,
+        year: '2011',
+        language: 'Hindi',
+        tracks: CuratedTracks.arRahmanTracks,
+      ),
+      AlbumData(
+        id: 'curated_featuring_likes',
+        title: 'Heartbreak & Cinema Classics',
+        artist: 'Arijit Singh, Alka Yagnik, Pritam',
+        coverUrl:
+            'https://c.saavncdn.com/608/Ae-Dil-Hai-Mushkil-Deluxe-Edition-Hindi-2016-500x500.jpg',
+        trackCount: CuratedTracks.featuringSongsTracks.length,
+        year: '2016',
+        language: 'Hindi',
+        tracks: CuratedTracks.featuringSongsTracks,
       ),
       AlbumData(
         id: 'curated_trending',
-        title: 'Top Hits Billboard 2026',
-        artist: 'Trending Chartbusters',
-        coverUrl: 'https://i.ytimg.com/vi/RLzC55ai0eo/hqdefault.jpg',
+        title: 'Today\'s Biggest Hits',
+        artist: 'Global & India Top Charts',
+        coverUrl:
+            'https://c.saavncdn.com/871/Brahmastra-Original-Motion-Picture-Soundtrack-Hindi-2022-20221006155213-500x500.jpg',
         trackCount: CuratedTracks.trendingTracks.length,
+        year: '2026',
+        language: 'Multi',
         tracks: CuratedTracks.trendingTracks,
       ),
       AlbumData(
@@ -338,21 +461,30 @@ class _AlbumsScreenState extends State<AlbumsScreen>
         coverUrl:
             'https://c.saavncdn.com/973/Brown-Munde-English-2020-20260520131422-500x500.jpg',
         trackCount: CuratedTracks.workoutTracks.length,
+        year: '2026',
+        language: 'Punjabi',
         tracks: CuratedTracks.workoutTracks,
       ),
       AlbumData(
-        id: 'curated_focus',
-        title: 'Deep Focus & Lo-Fi Beats',
-        artist: 'Study Frequency',
-        coverUrl: 'https://i.ytimg.com/vi/5qap5aO4i9A/hqdefault.jpg',
-        trackCount: CuratedTracks.focusTracks.length,
-        tracks: CuratedTracks.focusTracks,
+        id: 'curated_midnight',
+        title: 'Midnight Melancholy',
+        artist: 'Late Night Sessions',
+        coverUrl:
+            'https://c.saavncdn.com/870/Dil-Bechara-Hindi-2020-20200709070438-500x500.jpg',
+        trackCount: CuratedTracks.lateNightTracks.length,
+        year: '2026',
+        language: 'Hindi',
+        tracks: CuratedTracks.lateNightTracks,
       ),
     ];
   }
 
   Future<List<YoutubeTrack>> _loadAlbumTracks(
       AlbumData album, AudioProvider audio) async {
+    if (!album.isPersonalPlaylist && _tracksCache.containsKey(album.id)) {
+      return _tracksCache[album.id]!;
+    }
+
     List<YoutubeTrack> tracks = List.from(album.tracks);
 
     if (tracks.isEmpty && album.id.startsWith('saavn_album_')) {
@@ -386,82 +518,106 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                 s['singers']?.toString() ??
                 album.artist);
             final duration = int.tryParse(s['duration']?.toString() ?? '0') ?? 0;
-            var image = s['image']?.toString();
-            if (image != null && image.contains('150x150')) {
-              image = image.replaceAll('150x150', '500x500');
-            }
+            final image = _upgradeArtworkUrl(s['image']?.toString());
 
             tracks.add(
               YoutubeTrack(
                 id: trackId,
                 title: title,
                 artist: artist,
+                album: album.title,
                 durationSeconds: duration,
-                thumbnailUrl: image ?? album.coverUrl,
+                thumbnailUrl: image.isNotEmpty ? image : album.coverUrl,
                 audioStreamUrl: streamUrl,
               ),
             );
+          }
+
+          if (tracks.isNotEmpty) {
+            _tracksCache[album.id] = tracks;
           }
         }
       } catch (e) {
         debugPrint('[AlbumsScreen] Failed to load album tracks: $e');
       }
-    } else if (tracks.isEmpty && album.id.startsWith('user_pl_')) {
+    } else if (tracks.isEmpty && album.isPersonalPlaylist) {
       tracks = await audio.getPlaylistTracks(album.title);
     }
 
     return tracks;
   }
 
-  void _quickPlayAlbum(AlbumData album, AudioProvider audio) async {
-    HapticFeedback.mediumImpact();
-    final tracks = await _loadAlbumTracks(album, audio);
+  void _showToast(String message, {IconData icon = Icons.graphic_eq_rounded}) {
     if (!mounted) return;
-    if (tracks.isNotEmpty) {
-      audio.playTrack(tracks.first, tracks);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.graphic_eq_rounded,
-                    color: AppColors.primarySoft, size: 18),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Playing ${album.title}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white),
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              Icon(icon, color: AppColors.primarySoft, size: 18),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
-              ],
-            ),
-            duration: const Duration(seconds: 2),
-            backgroundColor: AppColors.surface2,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
-            ),
+              ),
+            ],
           ),
-        );
-    } else {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: const Text('No playable tracks found for this album.'),
-            duration: const Duration(seconds: 2),
-            backgroundColor: AppColors.surface2,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
+          duration: const Duration(seconds: 2),
+          backgroundColor: AppColors.surface2,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
           ),
+        ),
+      );
+  }
+
+  Future<void> _quickPlayAlbum(AlbumData album, AudioProvider audio) async {
+    if (_loadingQuickPlayAlbumId == album.id) return;
+    HapticFeedback.mediumImpact();
+    setState(() => _loadingQuickPlayAlbumId = album.id);
+    try {
+      final tracks = await _loadAlbumTracks(album, audio);
+      if (!mounted) return;
+      if (tracks.isNotEmpty) {
+        audio.playTrack(tracks.first, tracks);
+        _showToast('Playing ${album.title}');
+      } else {
+        _showToast(
+          'No playable tracks found for this album.',
+          icon: Icons.music_off_rounded,
         );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loadingQuickPlayAlbumId = null);
+      }
     }
+  }
+
+  bool _isAlbumCurrentlyActive(AlbumData album, AudioProvider audio) {
+    final current = audio.currentTrack;
+    if (current == null) return false;
+    if (current.album != null &&
+        current.album!.isNotEmpty &&
+        current.album!.toLowerCase() == album.title.toLowerCase()) {
+      return true;
+    }
+    final cached = _tracksCache[album.id];
+    if (cached != null && cached.any((t) => t.id == current.id)) {
+      return true;
+    }
+    return album.tracks.any((t) => t.id == current.id);
   }
 
   void _openAlbumDetails(AlbumData album, AudioProvider audio) {
@@ -474,593 +630,653 @@ class _AlbumsScreenState extends State<AlbumsScreen>
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) {
-        return FutureBuilder<List<YoutubeTrack>>(
-          future: tracksFuture,
-          builder: (context, snapshot) {
-            final isLoading =
-                snapshot.connectionState == ConnectionState.waiting;
-            final tracks = snapshot.data ?? album.tracks;
-            final effectiveCover = album.coverUrl.trim().isNotEmpty
-                ? album.coverUrl
-                : (tracks.isNotEmpty ? tracks.first.thumbnailUrl : '');
-            final totalDuration = _formatTotalDuration(tracks);
+        return Consumer<AudioProvider>(
+          builder: (context, liveAudio, _) {
+            return FutureBuilder<List<YoutubeTrack>>(
+              future: tracksFuture,
+              builder: (context, snapshot) {
+                final isLoading =
+                    snapshot.connectionState == ConnectionState.waiting;
+                final tracks = snapshot.data ?? album.tracks;
+                final effectiveCover = album.coverUrl.trim().isNotEmpty
+                    ? album.coverUrl
+                    : (tracks.isNotEmpty ? tracks.first.thumbnailUrl : '');
+                final totalDuration = _formatTotalDuration(tracks);
 
-            return DraggableScrollableSheet(
-              expand: false,
-              initialChildSize: 0.84,
-              minChildSize: 0.52,
-              maxChildSize: 0.96,
-              builder: (_, scrollController) {
-                return Container(
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: AppColors.bgBase,
-                    borderRadius:
-                        const BorderRadius.vertical(top: Radius.circular(28)),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.1),
-                      width: 1,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.6),
-                        blurRadius: 36,
-                        offset: const Offset(0, -8),
+                final metaItems = <String>[
+                  if (album.year != null && album.year!.trim().isNotEmpty)
+                    album.year!.trim(),
+                  if (album.language != null &&
+                      album.language!.trim().isNotEmpty)
+                    album.language!.trim()[0].toUpperCase() +
+                        album.language!.trim().substring(1).toLowerCase(),
+                  if (!isLoading)
+                    '${tracks.length} ${tracks.length == 1 ? 'track' : 'tracks'}',
+                  if (!isLoading && totalDuration.isNotEmpty) totalDuration,
+                ];
+
+                return DraggableScrollableSheet(
+                  expand: false,
+                  initialChildSize: 0.86,
+                  minChildSize: 0.54,
+                  maxChildSize: 0.96,
+                  builder: (_, scrollController) {
+                    return Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: AppColors.bgBase,
+                        borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(28)),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.1),
+                          width: 1,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.65),
+                            blurRadius: 36,
+                            offset: const Offset(0, -8),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  child: Stack(
-                    children: [
-                      // Ambient blurred artwork backdrop
-                      if (effectiveCover.isNotEmpty)
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          height: 290,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              AppArtworkImage(
-                                trackId: '${album.id}_bg',
-                                imageUrl: effectiveCover,
-                                title: album.title,
-                                artist: album.artist,
-                                fit: BoxFit.cover,
-                              ),
-                              BackdropFilter(
-                                filter:
-                                    ImageFilter.blur(sigmaX: 38, sigmaY: 38),
-                                child: const SizedBox.expand(),
-                              ),
-                              Container(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      AppColors.bgBase.withValues(alpha: 0.45),
-                                      AppColors.bgBase.withValues(alpha: 0.88),
-                                      AppColors.bgBase,
-                                    ],
-                                    stops: const [0.0, 0.72, 1.0],
+                      child: Stack(
+                        children: [
+                          // Ambient blurred artwork backdrop
+                          if (effectiveCover.isNotEmpty)
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              height: 310,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  AppArtworkImage(
+                                    trackId: '${album.id}_bg',
+                                    imageUrl: effectiveCover,
+                                    title: album.title,
+                                    artist: album.artist,
+                                    fit: BoxFit.cover,
                                   ),
+                                  BackdropFilter(
+                                    filter: ImageFilter.blur(
+                                        sigmaX: 42, sigmaY: 42),
+                                    child: const SizedBox.expand(),
+                                  ),
+                                  Container(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          AppColors.bgBase
+                                              .withValues(alpha: 0.4),
+                                          AppColors.bgBase
+                                              .withValues(alpha: 0.86),
+                                          AppColors.bgBase,
+                                        ],
+                                        stops: const [0.0, 0.72, 1.0],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                          Column(
+                            children: [
+                              const SizedBox(height: 10),
+                              Container(
+                                width: 40,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.28),
+                                  borderRadius: BorderRadius.circular(2),
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
+                              const SizedBox(height: 18),
 
-                      Column(
-                        children: [
-                          const SizedBox(height: 10),
-                          // Handle
-                          Container(
-                            width: 40,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.28),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-
-                          // Editorial Album Header
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                // Artwork + subtle vinyl peek
-                                SizedBox(
-                                  width: 132,
-                                  height: 112,
-                                  child: Stack(
-                                    alignment: Alignment.centerLeft,
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      Positioned(
-                                        right: 0,
-                                        child: Container(
-                                          width: 102,
-                                          height: 102,
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            gradient: const RadialGradient(
-                                              colors: [
-                                                Color(0xFF282436),
-                                                Color(0xFF0E0D14),
-                                                Color(0xFF262234),
-                                                Color(0xFF09080E),
-                                              ],
-                                              stops: [0.0, 0.45, 0.76, 1.0],
-                                            ),
-                                            border: Border.all(
-                                              color: Colors.white
-                                                  .withValues(alpha: 0.08),
-                                              width: 1,
-                                            ),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: Colors.black
-                                                    .withValues(alpha: 0.55),
-                                                blurRadius: 12,
-                                                offset: const Offset(4, 3),
-                                              ),
-                                            ],
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: Container(
-                                            width: 28,
-                                            height: 28,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              gradient: const LinearGradient(
-                                                colors: [
-                                                  AppColors.primary,
-                                                  AppColors.pinkAccent,
+                              // Editorial Album Header
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 20),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      width: 134,
+                                      height: 114,
+                                      child: Stack(
+                                        alignment: Alignment.centerLeft,
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          Positioned(
+                                            right: 0,
+                                            child: Container(
+                                              width: 104,
+                                              height: 104,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                gradient: const RadialGradient(
+                                                  colors: [
+                                                    Color(0xFF282436),
+                                                    Color(0xFF0E0D14),
+                                                    Color(0xFF262234),
+                                                    Color(0xFF09080E),
+                                                  ],
+                                                  stops: [0.0, 0.45, 0.76, 1.0],
+                                                ),
+                                                border: Border.all(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.08),
+                                                  width: 1,
+                                                ),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: Colors.black
+                                                        .withValues(
+                                                            alpha: 0.55),
+                                                    blurRadius: 12,
+                                                    offset: const Offset(4, 3),
+                                                  ),
                                                 ],
                                               ),
-                                              border: Border.all(
-                                                color: Colors.black,
-                                                width: 2,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      Container(
-                                        width: 112,
-                                        height: 112,
-                                        decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(16),
-                                          border: Border.all(
-                                            color: Colors.white
-                                                .withValues(alpha: 0.14),
-                                            width: 0.8,
-                                          ),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: Colors.black
-                                                  .withValues(alpha: 0.55),
-                                              blurRadius: 20,
-                                              offset: const Offset(0, 8),
-                                            ),
-                                          ],
-                                        ),
-                                        child: ClipRRect(
-                                          borderRadius:
-                                              BorderRadius.circular(15),
-                                          child: AppArtworkImage(
-                                            key: ValueKey(
-                                                'album_modal_${album.id}'),
-                                            trackId: album.id,
-                                            imageUrl: effectiveCover,
-                                            title: album.title,
-                                            artist: album.artist,
-                                            width: 112,
-                                            height: 112,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-
-                                // Metadata
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        album.isPersonalPlaylist
-                                            ? 'PERSONAL PLAYLIST'
-                                            : 'ALBUM',
-                                        style: AppTextStyles.meta.copyWith(
-                                          color: AppColors.primarySoft,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 1.4,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        album.title,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppTextStyles.h2.copyWith(
-                                          fontSize: 19,
-                                          height: 1.2,
-                                          letterSpacing: -0.3,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 5),
-                                      Text(
-                                        album.artist,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppTextStyles.subtitle.copyWith(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.75),
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        isLoading
-                                            ? 'Loading tracklist...'
-                                            : [
-                                                '${tracks.length} ${tracks.length == 1 ? 'track' : 'tracks'}',
-                                                if (totalDuration.isNotEmpty)
-                                                  totalDuration,
-                                              ].join(' • '),
-                                        style: AppTextStyles.subtitle.copyWith(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.5),
-                                          fontSize: 11.5,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 22),
-
-                          // Primary Actions: Play All & Shuffle
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Material(
-                                    color: Colors.transparent,
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(14),
-                                      onTap: tracks.isNotEmpty
-                                          ? () {
-                                              HapticFeedback.mediumImpact();
-                                              Navigator.of(ctx).pop();
-                                              audio.playTrack(
-                                                  tracks.first, tracks);
-                                            }
-                                          : null,
-                                      child: AnimatedOpacity(
-                                        duration:
-                                            const Duration(milliseconds: 200),
-                                        opacity: tracks.isNotEmpty ? 1.0 : 0.45,
-                                        child: Container(
-                                          height: 48,
-                                          decoration: BoxDecoration(
-                                            gradient: const LinearGradient(
-                                              colors: [
-                                                AppColors.primary,
-                                                AppColors.swarvaViolet,
-                                              ],
-                                              begin: Alignment.topLeft,
-                                              end: Alignment.bottomRight,
-                                            ),
-                                            borderRadius:
-                                                BorderRadius.circular(14),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: AppColors.primary
-                                                    .withValues(alpha: 0.4),
-                                                blurRadius: 16,
-                                                offset: const Offset(0, 5),
-                                              ),
-                                            ],
-                                          ),
-                                          child: const Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Icon(Icons.play_arrow_rounded,
-                                                  color: Colors.white,
-                                                  size: 24),
-                                              SizedBox(width: 6),
-                                              Text(
-                                                'Play All',
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.w600,
-                                                  fontSize: 14.5,
+                                              alignment: Alignment.center,
+                                              child: Container(
+                                                width: 28,
+                                                height: 28,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  gradient:
+                                                      const LinearGradient(
+                                                    colors: [
+                                                      AppColors.primary,
+                                                      AppColors.pinkAccent,
+                                                    ],
+                                                  ),
+                                                  border: Border.all(
+                                                    color: Colors.black,
+                                                    width: 2,
+                                                  ),
                                                 ),
                                               ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Material(
-                                    color: Colors.transparent,
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(14),
-                                      onTap: tracks.isNotEmpty
-                                          ? () {
-                                              HapticFeedback.mediumImpact();
-                                              Navigator.of(ctx).pop();
-                                              final shuffled =
-                                                  List<YoutubeTrack>.from(
-                                                      tracks)
-                                                    ..shuffle();
-                                              audio.playTrack(
-                                                  shuffled.first, shuffled);
-                                            }
-                                          : null,
-                                      child: AnimatedOpacity(
-                                        duration:
-                                            const Duration(milliseconds: 200),
-                                        opacity: tracks.isNotEmpty ? 1.0 : 0.45,
-                                        child: Container(
-                                          height: 48,
-                                          decoration: BoxDecoration(
-                                            color: Colors.white
-                                                .withValues(alpha: 0.08),
-                                            borderRadius:
-                                                BorderRadius.circular(14),
-                                            border: Border.all(
-                                              color: Colors.white
-                                                  .withValues(alpha: 0.14),
-                                              width: 1,
                                             ),
                                           ),
-                                          child: const Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Icon(Icons.shuffle_rounded,
-                                                  color: Colors.white,
-                                                  size: 20),
-                                              SizedBox(width: 6),
-                                              Text(
-                                                'Shuffle',
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.w600,
-                                                  fontSize: 14.5,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          Divider(
-                            color: Colors.white.withValues(alpha: 0.07),
-                            height: 1,
-                          ),
-
-                          // Tracks List
-                          Expanded(
-                            child: isLoading
-                                ? _buildTrackSkeletonList(scrollController)
-                                : tracks.isEmpty
-                                    ? Center(
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(24),
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                Icons.music_off_rounded,
-                                                color: Colors.white
-                                                    .withValues(alpha: 0.25),
-                                                size: 40,
-                                              ),
-                                              const SizedBox(height: 10),
-                                              Text(
-                                                'No tracks available for this album.',
-                                                textAlign: TextAlign.center,
-                                                style: AppTextStyles.subtitle
-                                                    .copyWith(
-                                                  color: Colors.white
-                                                      .withValues(alpha: 0.55),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      )
-                                    : ListView.separated(
-                                        controller: scrollController,
-                                        physics:
-                                            const BouncingScrollPhysics(),
-                                        padding: EdgeInsets.fromLTRB(
-                                          12,
-                                          8,
-                                          12,
-                                          MediaQuery.of(ctx).padding.bottom +
-                                              20,
-                                        ),
-                                        itemCount: tracks.length,
-                                        separatorBuilder: (_, __) => Divider(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.045),
-                                          height: 1,
-                                          indent: 52,
-                                          endIndent: 12,
-                                        ),
-                                        itemBuilder: (_, i) {
-                                          final track = tracks[i];
-                                          final isPlayingThis =
-                                              audio.currentTrack?.id ==
-                                                  track.id;
-
-                                          return Material(
-                                            color: isPlayingThis
-                                                ? AppColors.primary
-                                                    .withValues(alpha: 0.14)
-                                                : Colors.transparent,
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                            child: InkWell(
+                                          Container(
+                                            width: 114,
+                                            height: 114,
+                                            decoration: BoxDecoration(
                                               borderRadius:
-                                                  BorderRadius.circular(12),
-                                              onTap: () {
-                                                HapticFeedback.lightImpact();
-                                                Navigator.of(ctx).pop();
-                                                audio.playTrack(track, tracks);
-                                              },
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 10,
-                                                  vertical: 11,
+                                                  BorderRadius.circular(16),
+                                              border: Border.all(
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.16),
+                                                width: 0.8,
+                                              ),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.55),
+                                                  blurRadius: 20,
+                                                  offset: const Offset(0, 8),
                                                 ),
-                                                child: Row(
-                                                  children: [
-                                                    SizedBox(
-                                                      width: 30,
-                                                      child: Center(
-                                                        child: isPlayingThis
-                                                            ? const Icon(
-                                                                Icons
-                                                                    .equalizer_rounded,
-                                                                color: AppColors
-                                                                    .primarySoft,
-                                                                size: 20,
-                                                              )
-                                                            : Text(
-                                                                '${i + 1}'
-                                                                    .padLeft(
-                                                                        2, '0'),
-                                                                style: TextStyle(
-                                                                  color: Colors
-                                                                      .white
-                                                                      .withValues(
-                                                                          alpha:
-                                                                              0.38),
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w600,
-                                                                  fontSize: 12.5,
-                                                                ),
-                                                              ),
-                                                      ),
+                                              ],
+                                            ),
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(15),
+                                              child: AppArtworkImage(
+                                                key: ValueKey(
+                                                    'album_modal_${album.id}'),
+                                                trackId: album.id,
+                                                imageUrl: effectiveCover,
+                                                title: album.title,
+                                                artist: album.artist,
+                                                width: 114,
+                                                height: 114,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 16),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            album.isPersonalPlaylist
+                                                ? 'PERSONAL PLAYLIST'
+                                                : 'ALBUM',
+                                            style: AppTextStyles.meta.copyWith(
+                                              color: AppColors.primarySoft,
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: 1.4,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            album.title,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTextStyles.h2.copyWith(
+                                              fontSize: 19,
+                                              height: 1.2,
+                                              letterSpacing: -0.3,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 5),
+                                          Text(
+                                            album.artist,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style:
+                                                AppTextStyles.subtitle.copyWith(
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.78),
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            isLoading
+                                                ? 'Loading tracklist...'
+                                                : metaItems.join(' • '),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style:
+                                                AppTextStyles.subtitle.copyWith(
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.5),
+                                              fontSize: 11.5,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+
+                              // Spotify / YT Music Action Row: Play All, Shuffle, Queue
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 20),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      flex: 5,
+                                      child: Material(
+                                        color: Colors.transparent,
+                                        child: InkWell(
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          onTap: tracks.isNotEmpty
+                                              ? () {
+                                                  HapticFeedback.mediumImpact();
+                                                  Navigator.of(ctx).pop();
+                                                  liveAudio.playTrack(
+                                                      tracks.first, tracks);
+                                                }
+                                              : null,
+                                          child: AnimatedOpacity(
+                                            duration: const Duration(
+                                                milliseconds: 200),
+                                            opacity:
+                                                tracks.isNotEmpty ? 1.0 : 0.45,
+                                            child: Container(
+                                              height: 46,
+                                              decoration: BoxDecoration(
+                                                color: AppColors.controlLight,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: Colors.black
+                                                        .withValues(
+                                                            alpha: 0.35),
+                                                    blurRadius: 14,
+                                                    offset: const Offset(0, 4),
+                                                  ),
+                                                ],
+                                              ),
+                                              child: const Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  Icon(Icons.play_arrow_rounded,
+                                                      color: AppColors
+                                                          .controlLightIcon,
+                                                      size: 24),
+                                                  SizedBox(width: 5),
+                                                  Text(
+                                                    'Play All',
+                                                    style: TextStyle(
+                                                      color: AppColors
+                                                          .controlLightIcon,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      fontSize: 14,
                                                     ),
-                                                    const SizedBox(width: 12),
-                                                    Expanded(
-                                                      child: Column(
-                                                        crossAxisAlignment:
-                                                            CrossAxisAlignment
-                                                                .start,
-                                                        children: [
-                                                          Text(
-                                                            track.title,
-                                                            maxLines: 1,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
-                                                            style: TextStyle(
-                                                              color: isPlayingThis
-                                                                  ? AppColors
-                                                                      .primarySoft
-                                                                  : Colors
-                                                                      .white,
-                                                              fontWeight:
-                                                                  isPlayingThis
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      flex: 4,
+                                      child: Material(
+                                        color: Colors.transparent,
+                                        child: InkWell(
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          onTap: tracks.isNotEmpty
+                                              ? () {
+                                                  HapticFeedback.mediumImpact();
+                                                  Navigator.of(ctx).pop();
+                                                  final shuffled =
+                                                      List<YoutubeTrack>.from(
+                                                          tracks)
+                                                        ..shuffle();
+                                                  liveAudio.playTrack(
+                                                      shuffled.first, shuffled);
+                                                }
+                                              : null,
+                                          child: AnimatedOpacity(
+                                            duration: const Duration(
+                                                milliseconds: 200),
+                                            opacity:
+                                                tracks.isNotEmpty ? 1.0 : 0.45,
+                                            child: Container(
+                                              height: 46,
+                                              decoration: BoxDecoration(
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.1),
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                                border: Border.all(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.16),
+                                                  width: 1,
+                                                ),
+                                              ),
+                                              child: const Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  Icon(Icons.shuffle_rounded,
+                                                      color: Colors.white,
+                                                      size: 19),
+                                                  SizedBox(width: 5),
+                                                  Text(
+                                                    'Shuffle',
+                                                    style: TextStyle(
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      fontSize: 13.5,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Divider(
+                                color: Colors.white.withValues(alpha: 0.07),
+                                height: 1,
+                              ),
+
+                              // Tracks List
+                              Expanded(
+                                child: isLoading
+                                    ? _buildTrackSkeletonList(scrollController)
+                                    : tracks.isEmpty
+                                        ? Center(
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(24),
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    Icons.music_off_rounded,
+                                                    color: Colors.white
+                                                        .withValues(
+                                                            alpha: 0.25),
+                                                    size: 40,
+                                                  ),
+                                                  const SizedBox(height: 10),
+                                                  Text(
+                                                    'No tracks available for this album.',
+                                                    textAlign: TextAlign.center,
+                                                    style: AppTextStyles
+                                                        .subtitle
+                                                        .copyWith(
+                                                      color: Colors.white
+                                                          .withValues(
+                                                              alpha: 0.55),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          )
+                                        : ListView.separated(
+                                            controller: scrollController,
+                                            physics:
+                                                const BouncingScrollPhysics(),
+                                            padding: EdgeInsets.fromLTRB(
+                                              12,
+                                              8,
+                                              12,
+                                              MediaQuery.of(ctx)
+                                                      .padding
+                                                      .bottom +
+                                                  20,
+                                            ),
+                                            itemCount: tracks.length,
+                                            separatorBuilder: (_, __) =>
+                                                Divider(
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.045),
+                                              height: 1,
+                                              indent: 52,
+                                              endIndent: 12,
+                                            ),
+                                            itemBuilder: (_, i) {
+                                              final track = tracks[i];
+                                              final isPlayingThis =
+                                                  liveAudio.currentTrack?.id ==
+                                                      track.id;
+                                              final isLiked = liveAudio
+                                                  .favoriteIds
+                                                  .contains(track.id);
+
+                                              return Material(
+                                                color: isPlayingThis
+                                                    ? AppColors.primary
+                                                        .withValues(alpha: 0.16)
+                                                    : Colors.transparent,
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                                child: InkWell(
+                                                  borderRadius:
+                                                      BorderRadius.circular(12),
+                                                  onTap: () {
+                                                    HapticFeedback
+                                                        .lightImpact();
+                                                    if (isPlayingThis) {
+                                                      liveAudio
+                                                          .togglePlayPause();
+                                                    } else {
+                                                      Navigator.of(ctx).pop();
+                                                      liveAudio.playTrack(
+                                                          track, tracks);
+                                                    }
+                                                  },
+                                                  child: Padding(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 10,
+                                                    ),
+                                                    child: Row(
+                                                      children: [
+                                                        SizedBox(
+                                                          width: 30,
+                                                          child: Center(
+                                                            child: isPlayingThis
+                                                                ? const Icon(
+                                                                    Icons
+                                                                        .equalizer_rounded,
+                                                                    color: AppColors
+                                                                        .primarySoft,
+                                                                    size: 20,
+                                                                  )
+                                                                : Text(
+                                                                    '${i + 1}'
+                                                                        .padLeft(
+                                                                            2,
+                                                                            '0'),
+                                                                    style:
+                                                                        TextStyle(
+                                                                      color: Colors
+                                                                          .white
+                                                                          .withValues(
+                                                                              alpha: 0.38),
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .w600,
+                                                                      fontSize:
+                                                                          12.5,
+                                                                    ),
+                                                                  ),
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                            width: 12),
+                                                        Expanded(
+                                                          child: Column(
+                                                            crossAxisAlignment:
+                                                                CrossAxisAlignment
+                                                                    .start,
+                                                            children: [
+                                                              Text(
+                                                                track.title,
+                                                                maxLines: 1,
+                                                                overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis,
+                                                                style:
+                                                                    TextStyle(
+                                                                  color: isPlayingThis
+                                                                      ? AppColors
+                                                                          .primarySoft
+                                                                      : Colors
+                                                                          .white,
+                                                                  fontWeight: isPlayingThis
                                                                       ? FontWeight
                                                                           .w600
                                                                       : FontWeight
                                                                           .w500,
-                                                              fontSize: 14,
-                                                            ),
+                                                                  fontSize: 14,
+                                                                ),
+                                                              ),
+                                                              const SizedBox(
+                                                                  height: 2),
+                                                              Text(
+                                                                track.artist,
+                                                                maxLines: 1,
+                                                                overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis,
+                                                                style:
+                                                                    TextStyle(
+                                                                  color: Colors
+                                                                      .white
+                                                                      .withValues(
+                                                                          alpha:
+                                                                              0.5),
+                                                                  fontSize: 12,
+                                                                ),
+                                                              ),
+                                                            ],
                                                           ),
-                                                          const SizedBox(
-                                                              height: 2),
+                                                        ),
+                                                        const SizedBox(
+                                                            width: 6),
+                                                        if (track
+                                                                .durationSeconds >
+                                                            0)
                                                           Text(
-                                                            track.artist,
-                                                            maxLines: 1,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
+                                                            '${track.durationSeconds ~/ 60}:${(track.durationSeconds % 60).toString().padLeft(2, '0')}',
                                                             style: TextStyle(
                                                               color: Colors
                                                                   .white
                                                                   .withValues(
                                                                       alpha:
-                                                                          0.5),
-                                                              fontSize: 12,
+                                                                          0.4),
+                                                              fontSize: 11.5,
                                                             ),
                                                           ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 10),
-                                                    if (track.durationSeconds >
-                                                        0)
-                                                      Text(
-                                                        '${track.durationSeconds ~/ 60}:${(track.durationSeconds % 60).toString().padLeft(2, '0')}',
-                                                        style: TextStyle(
-                                                          color: Colors.white
-                                                              .withValues(
-                                                                  alpha: 0.4),
-                                                          fontSize: 12,
+                                                        IconButton(
+                                                          tooltip: isLiked
+                                                              ? 'Remove from Liked Songs'
+                                                              : 'Like Song',
+                                                          visualDensity:
+                                                              VisualDensity
+                                                                  .compact,
+                                                          icon: Icon(
+                                                            isLiked
+                                                                ? Icons
+                                                                    .favorite_rounded
+                                                                : Icons
+                                                                    .favorite_border_rounded,
+                                                            color: isLiked
+                                                                ? AppColors
+                                                                    .swarvaCoral
+                                                                : Colors.white
+                                                                    .withValues(
+                                                                        alpha:
+                                                                            0.42),
+                                                            size: 19,
+                                                          ),
+                                                          onPressed: () {
+                                                            HapticFeedback
+                                                                .selectionClick();
+                                                            liveAudio
+                                                                .toggleFavorite(
+                                                                    track);
+                                                          },
                                                         ),
-                                                      ),
-                                                    const SizedBox(width: 8),
-                                                    Icon(
-                                                      isPlayingThis &&
-                                                              audio.isPlaying
-                                                          ? Icons
-                                                              .pause_circle_filled_rounded
-                                                          : Icons
-                                                              .play_circle_outline_rounded,
-                                                      color: isPlayingThis
-                                                          ? AppColors
-                                                              .primarySoft
-                                                          : Colors.white
-                                                              .withValues(
-                                                                  alpha: 0.6),
-                                                      size: 26,
+                                                      ],
                                                     ),
-                                                  ],
+                                                  ),
                                                 ),
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                      ),
+                                              );
+                                            },
+                                          ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 );
               },
             );
@@ -1133,6 +1349,126 @@ class _AlbumsScreenState extends State<AlbumsScreen>
     );
   }
 
+  /// Compact horizontal shelf for personal playlists (never hijacks Spotlight Hero)
+  Widget _buildPersonalPlaylistsShelf(
+      List<AlbumData> playlists, AudioProvider audio) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+          child: Row(
+            children: [
+              Text(
+                'Your Collections',
+                style: AppTextStyles.sectionTitle.copyWith(
+                  fontSize: 16.5,
+                  letterSpacing: -0.2,
+                ),
+              ),
+              const Spacer(),
+              GestureDetector(
+                onTap: () => _onCategorySelected(_categories.length - 1),
+                child: Text(
+                  'See all',
+                  style: AppTextStyles.meta.copyWith(
+                    color: AppColors.primarySoft,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 68,
+          child: ListView.separated(
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            scrollDirection: Axis.horizontal,
+            itemCount: playlists.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (_, i) {
+              final pl = playlists[i];
+              return Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => _openAlbumDetails(pl, audio),
+                  child: Container(
+                    width: 185,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface1.withValues(alpha: 0.78),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.09),
+                        width: 0.9,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            gradient: const LinearGradient(
+                              colors: [
+                                AppColors.primary,
+                                AppColors.swarvaViolet,
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.queue_music_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                pl.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${pl.trackCount} ${pl.trackCount == 1 ? 'track' : 'tracks'}',
+                                style: const TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
   /// Premium Spotlight Hero Banner with ambient blurred artwork glow
   Widget _buildSpotlightHero(
       BuildContext context, AlbumData heroAlbum, AudioProvider audio) {
@@ -1141,9 +1477,10 @@ class _AlbumsScreenState extends State<AlbumsScreen>
         : (heroAlbum.tracks.isNotEmpty
             ? heroAlbum.tracks.first.thumbnailUrl
             : '');
+    final isLoadingPlay = _loadingQuickPlayAlbumId == heroAlbum.id;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(24),
@@ -1151,7 +1488,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
         child: InkWell(
           onTap: () => _openAlbumDetails(heroAlbum, audio),
           child: Container(
-            height: 176,
+            height: 180,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(24),
               gradient: const LinearGradient(
@@ -1165,7 +1502,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.4),
+                  color: Colors.black.withValues(alpha: 0.42),
                   blurRadius: 24,
                   offset: const Offset(0, 10),
                 ),
@@ -1174,12 +1511,11 @@ class _AlbumsScreenState extends State<AlbumsScreen>
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // Ambient blurred cover backdrop
                 if (effectiveCover.isNotEmpty)
                   Opacity(
-                    opacity: 0.42,
+                    opacity: 0.45,
                     child: ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                      imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
                       child: AppArtworkImage(
                         trackId: 'hero_bg_${heroAlbum.id}',
                         imageUrl: effectiveCover,
@@ -1189,13 +1525,11 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                       ),
                     ),
                   ),
-
-                // Smooth twilight gradient scrim for crisp readability
                 Container(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
-                        const Color(0xFF151024).withValues(alpha: 0.65),
+                        const Color(0xFF151024).withValues(alpha: 0.58),
                         const Color(0xFF0E0B1A).withValues(alpha: 0.88),
                       ],
                       begin: Alignment.topLeft,
@@ -1203,15 +1537,13 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                     ),
                   ),
                 ),
-
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
-                      // Album sleeve + subtle peeking vinyl disc
                       SizedBox(
-                        width: 126,
-                        height: 112,
+                        width: 128,
+                        height: 114,
                         child: Stack(
                           alignment: Alignment.centerLeft,
                           clipBehavior: Clip.none,
@@ -1219,8 +1551,8 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                             Positioned(
                               right: 0,
                               child: Container(
-                                width: 98,
-                                height: 98,
+                                width: 100,
+                                height: 100,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   gradient: const RadialGradient(
@@ -1258,12 +1590,12 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                               ),
                             ),
                             Container(
-                              width: 108,
-                              height: 108,
+                              width: 110,
+                              height: 110,
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.16),
+                                  color: Colors.white.withValues(alpha: 0.18),
                                   width: 0.8,
                                 ),
                                 boxShadow: [
@@ -1277,13 +1609,14 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(15),
                                 child: AppArtworkImage(
-                                  key: ValueKey('hero_spotlight_${heroAlbum.id}'),
+                                  key:
+                                      ValueKey('hero_spotlight_${heroAlbum.id}'),
                                   trackId: heroAlbum.id,
                                   imageUrl: effectiveCover,
                                   title: heroAlbum.title,
                                   artist: heroAlbum.artist,
-                                  width: 108,
-                                  height: 108,
+                                  width: 110,
+                                  height: 110,
                                 ),
                               ),
                             ),
@@ -1291,8 +1624,6 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                         ),
                       ),
                       const SizedBox(width: 16),
-
-                      // Metadata & Clean Actions
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1323,12 +1654,14 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              heroAlbum.artist,
+                              heroAlbum.metaSummary.isNotEmpty
+                                  ? '${heroAlbum.artist} • ${heroAlbum.metaSummary}'
+                                  : heroAlbum.artist,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.subtitle.copyWith(
                                 color: Colors.white.withValues(alpha: 0.65),
-                                fontSize: 12,
+                                fontSize: 11.5,
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -1344,35 +1677,44 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 15, vertical: 7),
                                       decoration: BoxDecoration(
-                                        gradient: const LinearGradient(
-                                          colors: [
-                                            AppColors.primary,
-                                            AppColors.swarvaViolet,
-                                          ],
-                                        ),
+                                        color: AppColors.controlLight,
                                         borderRadius:
                                             BorderRadius.circular(999),
                                         boxShadow: [
                                           BoxShadow(
-                                            color: AppColors.primary
-                                                .withValues(alpha: 0.45),
+                                            color: Colors.black
+                                                .withValues(alpha: 0.35),
                                             blurRadius: 12,
                                             offset: const Offset(0, 3),
                                           ),
                                         ],
                                       ),
-                                      child: const Row(
+                                      child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Icon(Icons.play_arrow_rounded,
-                                              color: Colors.white, size: 17),
-                                          SizedBox(width: 4),
-                                          Text(
+                                          if (isLoadingPlay)
+                                            const SizedBox(
+                                              width: 14,
+                                              height: 14,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color:
+                                                    AppColors.controlLightIcon,
+                                              ),
+                                            )
+                                          else
+                                            const Icon(
+                                              Icons.play_arrow_rounded,
+                                              color: AppColors.controlLightIcon,
+                                              size: 18,
+                                            ),
+                                          const SizedBox(width: 4),
+                                          const Text(
                                             'Play',
                                             style: TextStyle(
-                                              color: Colors.white,
+                                              color: AppColors.controlLightIcon,
                                               fontSize: 12.5,
-                                              fontWeight: FontWeight.w600,
+                                              fontWeight: FontWeight.w700,
                                             ),
                                           ),
                                         ],
@@ -1524,7 +1866,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
             crossAxisCount: 2,
             crossAxisSpacing: 14,
             mainAxisSpacing: 18,
-            childAspectRatio: cardWidth / (cardWidth + 56),
+            childAspectRatio: cardWidth / (cardWidth + 58),
           ),
           itemCount: 6,
           itemBuilder: (_, __) {
@@ -1565,16 +1907,23 @@ class _AlbumsScreenState extends State<AlbumsScreen>
     );
   }
 
-  /// Editorial Apple-Music / Spotify-inspired Album Card
+  /// Editorial Spotify / YouTube Music Album Card with active & loading states
   Widget _buildAlbumCard(
       BuildContext context, AlbumData album, double cardWidth) {
     final audio = context.read<AudioProvider>();
     final effectiveCover = album.coverUrl.trim().isNotEmpty
         ? album.coverUrl
         : (album.tracks.isNotEmpty ? album.tracks.first.thumbnailUrl : '');
+    final isActive = _isAlbumCurrentlyActive(album, audio);
+    final isLoadingPlay = _loadingQuickPlayAlbumId == album.id;
+
+    final subtitleParts = <String>[
+      album.artist.isNotEmpty ? album.artist : 'Various Artists',
+      if (album.year != null && album.year!.trim().isNotEmpty) album.year!.trim(),
+    ];
     final subtitleText = album.isPersonalPlaylist
         ? '${album.trackCount} ${album.trackCount == 1 ? 'track' : 'tracks'} • Playlist'
-        : (album.artist.isNotEmpty ? album.artist : 'Various Artists');
+        : subtitleParts.join(' • ');
 
     return Material(
       color: Colors.transparent,
@@ -1585,19 +1934,22 @@ class _AlbumsScreenState extends State<AlbumsScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 1:1 Artwork with soft shadow & sleek floating play button
             Container(
               width: cardWidth,
               height: cardWidth,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.08),
-                  width: 0.8,
+                  color: isActive
+                      ? AppColors.primarySoft.withValues(alpha: 0.75)
+                      : Colors.white.withValues(alpha: 0.08),
+                  width: isActive ? 1.4 : 0.8,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
+                    color: isActive
+                        ? AppColors.primary.withValues(alpha: 0.28)
+                        : Colors.black.withValues(alpha: 0.35),
                     blurRadius: 14,
                     offset: const Offset(0, 6),
                   ),
@@ -1616,10 +1968,8 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                     width: cardWidth,
                     height: cardWidth,
                     fit: BoxFit.cover,
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(17),
                   ),
-
-                  // Subtle bottom scrim for button contrast
                   Positioned(
                     left: 0,
                     right: 0,
@@ -1638,9 +1988,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                       ),
                     ),
                   ),
-
-                  // Badge only for personal playlists so catalog stays clean
-                  if (album.isPersonalPlaylist)
+                  if (album.isPersonalPlaylist || isActive)
                     Positioned(
                       top: 8,
                       left: 8,
@@ -1648,26 +1996,36 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.55),
+                          color: isActive
+                              ? AppColors.primary.withValues(alpha: 0.88)
+                              : Colors.black.withValues(alpha: 0.55),
                           borderRadius: BorderRadius.circular(999),
                           border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.16),
+                            color: Colors.white.withValues(alpha: 0.2),
                             width: 0.6,
                           ),
                         ),
-                        child: const Text(
-                          'PLAYLIST',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.7,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isActive) ...[
+                              const Icon(Icons.equalizer_rounded,
+                                  color: Colors.white, size: 10),
+                              const SizedBox(width: 3),
+                            ],
+                            Text(
+                              isActive ? 'PLAYING' : 'PLAYLIST',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.7,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-
-                  // Floating quick-play button
                   Positioned(
                     bottom: 8,
                     right: 8,
@@ -1675,13 +2033,15 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                       color: Colors.transparent,
                       child: InkWell(
                         customBorder: const CircleBorder(),
-                        onTap: () => _quickPlayAlbum(album, audio),
+                        onTap: () => isActive
+                            ? audio.togglePlayPause()
+                            : _quickPlayAlbum(album, audio),
                         child: Container(
                           width: 36,
                           height: 36,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: AppColors.controlLight.withValues(alpha: 0.94),
+                            color: AppColors.controlLight.withValues(alpha: 0.95),
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withValues(alpha: 0.4),
@@ -1690,11 +2050,21 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                               ),
                             ],
                           ),
-                          child: const Icon(
-                            Icons.play_arrow_rounded,
-                            color: AppColors.controlLightIcon,
-                            size: 22,
-                          ),
+                          child: isLoadingPlay
+                              ? const Padding(
+                                  padding: EdgeInsets.all(10),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.controlLightIcon,
+                                  ),
+                                )
+                              : Icon(
+                                  isActive && audio.isPlaying
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                  color: AppColors.controlLightIcon,
+                                  size: 22,
+                                ),
                         ),
                       ),
                     ),
@@ -1702,8 +2072,6 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                 ],
               ),
             ),
-
-            // Clean 2-line editorial metadata
             const SizedBox(height: 9),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -1714,6 +2082,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                 style: AppTextStyles.cardTitle.copyWith(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
+                  color: isActive ? AppColors.primarySoft : Colors.white,
                   height: 1.25,
                 ),
               ),
@@ -1733,6 +2102,118 @@ class _AlbumsScreenState extends State<AlbumsScreen>
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// Spotify-style compact List Row view mode
+  Widget _buildAlbumListTile(
+      BuildContext context, AlbumData album, AudioProvider audio) {
+    final effectiveCover = album.coverUrl.trim().isNotEmpty
+        ? album.coverUrl
+        : (album.tracks.isNotEmpty ? album.tracks.first.thumbnailUrl : '');
+    final isActive = _isAlbumCurrentlyActive(album, audio);
+    final isLoadingPlay = _loadingQuickPlayAlbumId == album.id;
+
+    final subtitleParts = <String>[
+      album.isPersonalPlaylist ? 'Playlist' : 'Album',
+      album.artist,
+      if (album.year != null && album.year!.trim().isNotEmpty) album.year!.trim(),
+    ];
+
+    return Material(
+      color: isActive
+          ? AppColors.primary.withValues(alpha: 0.12)
+          : Colors.transparent,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        key: ValueKey('album_card_${album.id}'),
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _openAlbumDetails(album, audio),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: [
+              Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isActive
+                        ? AppColors.primarySoft.withValues(alpha: 0.7)
+                        : Colors.white.withValues(alpha: 0.08),
+                    width: 0.9,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: AppArtworkImage(
+                  key: ValueKey('album_cover_${album.id}'),
+                  trackId: album.id,
+                  imageUrl: effectiveCover,
+                  title: album.title,
+                  artist: album.artist,
+                  width: 58,
+                  height: 58,
+                  fit: BoxFit.cover,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      album.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.cardTitle.copyWith(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: isActive ? AppColors.primarySoft : Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitleParts.join(' • '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.subtitle.copyWith(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                onPressed: () => isActive
+                    ? audio.togglePlayPause()
+                    : _quickPlayAlbum(album, audio),
+                icon: isLoadingPlay
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.primarySoft,
+                        ),
+                      )
+                    : Icon(
+                        isActive && audio.isPlaying
+                            ? Icons.pause_circle_filled_rounded
+                            : Icons.play_circle_filled_rounded,
+                        color: isActive
+                            ? AppColors.primarySoft
+                            : Colors.white.withValues(alpha: 0.85),
+                        size: 30,
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1795,12 +2276,19 @@ class _AlbumsScreenState extends State<AlbumsScreen>
   @override
   Widget build(BuildContext context) {
     final audio = context.watch<AudioProvider>();
-    final albums = _getAlbums(audio);
+    final personalPlaylists = _getPersonalPlaylists(audio);
+    final albums = _getCatalogAlbums(audio);
+    final isMyRecords =
+        _categories[_selectedCategoryIndex].query == '__playlists__';
+
     final bottomInset =
         72.0 + 64.0 + MediaQuery.of(context).padding.bottom + 28.0;
     final AlbumData? heroAlbum = albums.isNotEmpty ? albums.first : null;
     final showHero =
         _filterQuery.isEmpty && heroAlbum != null && !_isLoadingDynamicAlbums;
+    final showPersonalShelf = _filterQuery.isEmpty &&
+        !isMyRecords &&
+        personalPlaylists.isNotEmpty;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -1854,6 +2342,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: TextField(
                   controller: _searchController,
+                  textInputAction: TextInputAction.search,
                   style: const TextStyle(color: Colors.white, fontSize: 13.5),
                   cursorColor: AppColors.primarySoft,
                   decoration: InputDecoration(
@@ -1918,6 +2407,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                     ),
                   ),
                   onChanged: _onSearchChanged,
+                  onSubmitted: _onSearchSubmitted,
                 ),
               ),
               const SizedBox(height: 14),
@@ -1925,41 +2415,79 @@ class _AlbumsScreenState extends State<AlbumsScreen>
               // Genre & Mood Filter Pills
               _buildCategoryPills(),
 
-              // Featured Album Spotlight Hero
+              // Featured Album Spotlight Hero (never hijacked by empty playlists)
               if (showHero) _buildSpotlightHero(context, heroAlbum, audio),
 
-              // Section Subheader
+              // Personal Playlists Horizontal Shelf
+              if (showPersonalShelf)
+                _buildPersonalPlaylistsShelf(personalPlaylists, audio),
+
+              // Section Subheader with Sort & Grid/List View Toggle (Spotify style)
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
+                padding: const EdgeInsets.fromLTRB(18, 18, 12, 6),
                 child: Row(
                   children: [
-                    Text(
-                      _filterQuery.isNotEmpty
-                          ? 'Search Results'
-                          : _categories[_selectedCategoryIndex].query ==
-                                  '__playlists__'
-                              ? 'Your Collections'
-                              : '${_categories[_selectedCategoryIndex].label} Albums',
-                      style: AppTextStyles.sectionTitle.copyWith(
-                        fontSize: 17,
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (albums.isNotEmpty && !_isLoadingDynamicAlbums)
-                      Text(
-                        '${albums.length} ${albums.length == 1 ? 'record' : 'records'}',
-                        style: AppTextStyles.meta.copyWith(
-                          color: Colors.white.withValues(alpha: 0.45),
-                          fontSize: 11.5,
-                          letterSpacing: 0.2,
+                    Expanded(
+                      child: Text(
+                        _filterQuery.isNotEmpty
+                            ? 'Search Results'
+                            : isMyRecords
+                                ? 'Your Collections'
+                                : '${_categories[_selectedCategoryIndex].label} Albums',
+                        style: AppTextStyles.sectionTitle.copyWith(
+                          fontSize: 17,
+                          letterSpacing: -0.2,
                         ),
                       ),
+                    ),
+                    if (albums.isNotEmpty && !_isLoadingDynamicAlbums)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: _cycleSortMode,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 5),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.sort_rounded,
+                                size: 15,
+                                color: AppColors.textSecondary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _sortLabel,
+                                style: const TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    IconButton(
+                      tooltip: _isGridView ? 'List view' : 'Grid view',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(
+                        _isGridView
+                            ? Icons.view_list_rounded
+                            : Icons.grid_view_rounded,
+                        color: AppColors.textSecondary,
+                        size: 20,
+                      ),
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _isGridView = !_isGridView);
+                      },
+                    ),
                   ],
                 ),
               ),
 
-              // Album Grid, Animated Skeleton, or Empty State
+              // Album Grid / List View, Animated Skeleton, or Empty State
               LayoutBuilder(
                 builder: (context, constraints) {
                   final double screenWidth = MediaQuery.of(context).size.width;
@@ -1977,9 +2505,25 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                     return _buildEmptyState();
                   }
 
-                  final gridAlbums = (showHero && albums.length > 1)
+                  final displayAlbums = (showHero && albums.length > 1)
                       ? albums.sublist(1)
                       : albums;
+
+                  if (!_isGridView) {
+                    return ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      itemCount: displayAlbums.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 2),
+                      itemBuilder: (context, index) => _buildAlbumListTile(
+                        context,
+                        displayAlbums[index],
+                        audio,
+                      ),
+                    );
+                  }
 
                   return GridView.builder(
                     shrinkWrap: true,
@@ -1990,11 +2534,11 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                       crossAxisCount: 2,
                       crossAxisSpacing: 14,
                       mainAxisSpacing: 18,
-                      childAspectRatio: cardWidth / (cardWidth + 56),
+                      childAspectRatio: cardWidth / (cardWidth + 58),
                     ),
-                    itemCount: gridAlbums.length,
+                    itemCount: displayAlbums.length,
                     itemBuilder: (context, index) {
-                      final album = gridAlbums[index];
+                      final album = displayAlbums[index];
                       return _buildAlbumCard(context, album, cardWidth);
                     },
                   );
