@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import '../core/services/artwork_resolver.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import 'cascading_artwork.dart';
 
 /// Panoramic Hero Featured Banner with Liquid Glassmorphic styling.
 /// Inspired by the third reference UI design (Pink-Purple Identity).
 class FeaturedBanner extends StatelessWidget {
+  final String? trackId;
   final String title;
   final String metaText;
   final String? imageUrl;
@@ -14,6 +16,7 @@ class FeaturedBanner extends StatelessWidget {
 
   const FeaturedBanner({
     super.key,
+    this.trackId,
     required this.title,
     required this.metaText,
     this.imageUrl,
@@ -23,6 +26,8 @@ class FeaturedBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final resolvedImage = ArtworkResolver.resolveArtwork(imageUrl);
+
     return GestureDetector(
       onTap: onActionTap,
       child: Container(
@@ -52,21 +57,19 @@ class FeaturedBanner extends StatelessWidget {
           borderRadius: BorderRadius.circular(22),
           child: Stack(
             children: [
-              // Hero Artwork Background
-              if (imageUrl != null && imageUrl!.isNotEmpty)
+              // Hero Artwork Background (uses ArtworkResolver + CascadingArtwork for multi-tier fallback & strict trackId cache binding)
+              if (resolvedImage.isNotEmpty)
                 Positioned.fill(
-                  child: CachedNetworkImage(
-                    imageUrl: imageUrl!,
+                  child: CascadingArtwork(
+                    key: ValueKey('banner_art_${trackId ?? title}_$resolvedImage'),
+                    trackId: trackId,
+                    imageUrl: resolvedImage,
+                    title: title,
+                    artist: metaText,
+                    width: 400,
+                    height: 162,
+                    borderRadius: BorderRadius.zero,
                     fit: BoxFit.cover,
-                    errorWidget: (_, __, ___) => Container(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Color(0xFF2E1B4E), Color(0xFF0F0D1B)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                      ),
-                    ),
                   ),
                 )
               else

@@ -20,6 +20,7 @@ import '../widgets/twilight_scene_background.dart';
 import '../widgets/generated_cover_art.dart';
 import '../widgets/cascading_artwork.dart';
 import '../core/services/app_update_service.dart';
+import '../core/services/artwork_resolver.dart';
 import 'search_screen.dart';
 import 'library_screen.dart';
 import 'downloads_screen.dart';
@@ -534,10 +535,11 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       for (final track in tracks.take(count)) {
-        final url = track.thumbnailUrl.trim();
+        final url = ArtworkResolver.resolveTrackArtwork(track);
         if (url.isNotEmpty) {
           final targetSize = '156x112';
-          final cacheKey = 'track:${track.id}:$targetSize';
+          final urlHash = url.hashCode.toUnsigned(32).toRadixString(16);
+          final cacheKey = 'track:${track.id}_${urlHash}_0:$targetSize';
           try {
             precacheImage(
               CachedNetworkImageProvider(
@@ -739,7 +741,20 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                 return GestureDetector(
                   onTap: () {
                     HapticFeedback.selectionClick();
-                    setState(() => _activeFilter = filter);
+                    setState(() {
+                      if (_activeFilter != filter) {
+                        _activeFilter = filter;
+                        // Clear previous filter tracks immediately so banners never mismatch across filters
+                        final nextCached = HomeSectionCacheStore.getCached(filter);
+                        _quickPickTracks = nextCached?.quickPicks ?? [];
+                        _carousel1Tracks = nextCached?.carousel1 ?? [];
+                        _carousel2Tracks = nextCached?.carousel2 ?? [];
+                        _carousel3Tracks = nextCached?.carousel3 ?? [];
+                        _carousel4Tracks = nextCached?.carousel4 ?? [];
+                        _carousel5Tracks = nextCached?.carousel5 ?? [];
+                        _carousel6Tracks = nextCached?.carousel6 ?? [];
+                      }
+                    });
                     _loadDynamicContent();
                   },
                   child: AnimatedContainer(
@@ -778,23 +793,34 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
 
           // 2. Panoramic Hero Artist / Featured Music Banner & Sections according to Filter
           if (_activeFilter == 'All') ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: FeaturedBanner(
-                title: CuratedTracks.trendingTracks.first.title,
-                metaText: '${CuratedTracks.trendingTracks.first.artist} • Trending Now',
-                actionLabel: 'Play',
-                imageUrl: CuratedTracks.trendingTracks.first.thumbnailUrl.isNotEmpty
-                    ? CuratedTracks.trendingTracks.first.thumbnailUrl
-                    : 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&q=80',
-                onActionTap: () {
-                  HapticFeedback.lightImpact();
-                  audioProvider.playTrack(
-                    CuratedTracks.trendingTracks.first,
-                    CuratedTracks.trendingTracks,
-                  );
-                },
-              ),
+            Builder(
+              builder: (context) {
+                final heroSource = _carousel2Tracks.isNotEmpty
+                    ? _carousel2Tracks
+                    : CuratedTracks.trendingTracks;
+                // Prefer a square high-res album cover over 4:3 letterboxed YouTube video frames for the panoramic banner
+                final heroTrack = heroSource.firstWhere(
+                  (t) => t.thumbnailUrl.contains('saavncdn.com'),
+                  orElse: () => heroSource.first,
+                );
+                final heroArt = ArtworkResolver.resolveTrackArtwork(heroTrack);
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  child: FeaturedBanner(
+                    trackId: heroTrack.id,
+                    title: _cleanTrackTitle(heroTrack.title),
+                    metaText: '${heroTrack.artist} • Trending Now',
+                    actionLabel: 'Play',
+                    imageUrl: heroArt.isNotEmpty
+                        ? heroArt
+                        : 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&q=80',
+                    onActionTap: () {
+                      HapticFeedback.lightImpact();
+                      audioProvider.playTrack(heroTrack, heroSource);
+                    },
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 24),
 
@@ -812,6 +838,9 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16.0),
               child: FeaturedBanner(
+                trackId: CuratedTracks.featuredPodcasts.isNotEmpty
+                    ? CuratedTracks.featuredPodcasts.first.id
+                    : 'sunday_suspense_hero',
                 title: CuratedTracks.featuredPodcasts.isNotEmpty
                     ? CuratedTracks.featuredPodcasts.first.title
                     : 'Sunday Suspense',
@@ -821,7 +850,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                 actionLabel: 'Play All',
                 imageUrl: CuratedTracks.featuredPodcasts.isNotEmpty &&
                         CuratedTracks.featuredPodcasts.first.thumbnailUrl.isNotEmpty
-                    ? CuratedTracks.featuredPodcasts.first.thumbnailUrl
+                    ? ArtworkResolver.resolveTrackArtwork(CuratedTracks.featuredPodcasts.first)
                     : 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=800&q=80',
                 onActionTap: () {
                   HapticFeedback.lightImpact();
@@ -836,25 +865,32 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
           ] else ...[
             Builder(
               builder: (context) {
-                final filterTracks = _getCarousel1Tracks();
-                final leadTrack = filterTracks.isNotEmpty ? filterTracks.first : null;
+                final filterTracks = _carousel1Tracks;
+                final leadTrack = filterTracks.isNotEmpty
+                    ? filterTracks.firstWhere(
+                        (t) => t.thumbnailUrl.contains('saavncdn.com'),
+                        orElse: () => filterTracks.first,
+                      )
+                    : null;
+                final leadArt = leadTrack != null
+                    ? ArtworkResolver.resolveTrackArtwork(leadTrack)
+                    : '';
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16.0),
                   child: FeaturedBanner(
+                    trackId: leadTrack?.id ?? 'filter_$_activeFilter',
                     title: leadTrack != null
                         ? _cleanTrackTitle(leadTrack.title)
                         : '$_activeFilter Mixes',
                     metaText: leadTrack != null
                         ? '${leadTrack.artist} • $_activeFilter Mix'
-                        : 'Curated for your current mood',
+                        : 'Loading curated $_activeFilter picks...',
                     actionLabel: 'Play All',
-                    imageUrl: (leadTrack != null && leadTrack.thumbnailUrl.isNotEmpty)
-                        ? leadTrack.thumbnailUrl
-                        : CuratedTracks.trendingTracks.first.thumbnailUrl,
+                    imageUrl: leadArt.isNotEmpty ? leadArt : null,
                     onActionTap: () {
                       HapticFeedback.lightImpact();
                       if (filterTracks.isNotEmpty) {
-                        audioProvider.playTrack(filterTracks.first, filterTracks);
+                        audioProvider.playTrack(leadTrack ?? filterTracks.first, filterTracks);
                       }
                     },
                   ),

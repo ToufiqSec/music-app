@@ -39,14 +39,16 @@ class CascadingArtwork extends StatefulWidget {
 }
 
 class _CascadingArtworkState extends State<CascadingArtwork> {
-  String? _boundTrackId;
+  String _boundKey = '';
   int _fallbackIndex = 0;
   late List<String> _candidates;
+
+  String get _effectiveIdentity => widget.trackId ?? widget.title.hashCode.abs().toString();
 
   @override
   void initState() {
     super.initState();
-    _boundTrackId = widget.trackId;
+    _boundKey = '${_effectiveIdentity}_${widget.imageUrl ?? ''}';
     _buildCandidateList();
   }
 
@@ -56,7 +58,7 @@ class _CascadingArtworkState extends State<CascadingArtwork> {
     if (oldWidget.trackId != widget.trackId ||
         oldWidget.imageUrl != widget.imageUrl ||
         oldWidget.title != widget.title) {
-      _boundTrackId = widget.trackId;
+      _boundKey = '${_effectiveIdentity}_${widget.imageUrl ?? ''}';
       _fallbackIndex = 0;
       _buildCandidateList();
     }
@@ -241,15 +243,16 @@ class _CascadingArtworkState extends State<CascadingArtwork> {
     final memHeight = safeInt(safeH * 1.5, fallback: 180).clamp(60, 360);
     final targetSize = '${safeW}x$safeH';
 
-    final cacheId = widget.trackId ?? widget.title.hashCode.abs().toString();
-    final cacheKey = 'track:${cacheId}_${_fallbackIndex}:$targetSize';
+    final cacheId = _effectiveIdentity;
+    final urlHash = currentUrl.hashCode.toUnsigned(32).toRadixString(16);
+    final cacheKey = 'track:${cacheId}_${urlHash}_$_fallbackIndex:$targetSize';
 
-    final activeTrackId = widget.trackId;
+    final activeBoundKey = _boundKey;
 
     return ClipRRect(
       borderRadius: radius,
       child: CachedNetworkImage(
-        key: ValueKey('cni_${cacheId}_$_fallbackIndex'),
+        key: ValueKey('cni_${cacheId}_${urlHash}_$_fallbackIndex'),
         imageUrl: currentUrl,
         cacheKey: cacheKey,
         width: widget.width,
@@ -262,7 +265,7 @@ class _CascadingArtworkState extends State<CascadingArtwork> {
         placeholder: (_, __) => _buildShimmer(),
         imageBuilder: (context, imageProvider) {
           // If card was recycled and an old image arrived, reject it
-          if (activeTrackId != null && _boundTrackId != activeTrackId) {
+          if (_boundKey != activeBoundKey) {
             return _buildShimmer();
           }
           return Image(
@@ -275,7 +278,7 @@ class _CascadingArtworkState extends State<CascadingArtwork> {
         errorWidget: (context, url, error) {
           debugPrint('[CascadingArtwork] Image failed to load ($url): $error');
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && _boundTrackId == activeTrackId && _fallbackIndex < _candidates.length) {
+            if (mounted && _boundKey == activeBoundKey && _fallbackIndex < _candidates.length) {
               setState(() => _fallbackIndex++);
             }
           });

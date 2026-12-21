@@ -89,7 +89,7 @@ class _ContentCardState extends State<ContentCard> {
                   right: 0,
                   height: 122,
                   child: CascadingArtwork(
-                    key: ValueKey('art_${widget.trackId ?? widget.title}'),
+                    key: ValueKey('art_${widget.trackId ?? widget.title}_${widget.imageUrl ?? ''}'),
                     trackId: widget.trackId,
                     imageUrl: widget.imageUrl,
                     title: widget.title,
