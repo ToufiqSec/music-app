@@ -1,54 +1,95 @@
-# Music App (Flutter Mobile)
+# Music App
 
-A production-ready Flutter mobile music application supporting both **local device audio playback** and **online streaming**, built with **Provider** state management, background playback service, and a modular architecture ready for custom UI integration.
+A mobile music streaming app that plays music through a YouTube Music backend. The interface is clean and premium, with no YouTube Music branding on the front end.
 
 ## Features
 
-- **Dual Audio Sources**:
-  - **Online Streaming**: Stream tracks directly via URL with instant buffering and duration tracking.
-  - **Local Audio Library**: Scans device audio files (`.mp3`, `.m4a`, `.wav`) using `on_audio_query` with runtime storage permissions.
-- **Background & Lock Screen Playback**:
-  - Seamless background audio via `just_audio` and `audio_service`.
-  - Native lock screen notification controls (Play, Pause, Next, Previous, Seek).
-- **Playback Controls**:
-  - Play, Pause, Seek, Next, Previous.
-  - Loop modes (`LoopMode.off`, `LoopMode.all`, `LoopMode.one`).
-  - Shuffle toggle.
-- **UI Architecture**:
-  - Persistent **MiniPlayer** docked at the bottom.
-  - Full-screen **NowPlayingScreen** with album artwork, interactive progress bar, and controls.
-  - Tabbed **HomeScreen** (Streams, Local Music, Playlists).
-  - Modular theme tokens in `lib/theme/app_theme.dart` designed to easily drop in custom UI designs.
+- **Streaming:** songs, albums, playlists and podcasts
+- **Fresh Picks:** a home feed of curated picks
+- **Search** and **listening history**
+- **Now Playing screen:** artwork-based colours, synced lyrics with translation (Hindi and Urdu), an artist section with follow, credits, and a "More from the artist" carousel
+- **Listen Together:** create a room or join with a code. Everyone in the room hears the same audio at the same moment, and a host and promoted controllers can add and reorder songs in a shared queue
+- **Private by default:** your personal playlists, favourites and history are never changed by a Listen Together session
+- **Google sign-in**
+- **In-app updates** delivered through GitHub releases
+
+## Screenshots
+
+Add screenshots to `docs/screenshots/` and link them here.
+
+| Home | Now Playing | Listen Together |
+|------|-------------|-----------------|
+| _add image_ | _add image_ | _add image_ |
 
 ## Architecture
 
-```text
-lib/
-├── main.dart                  # App bootstrap, AudioService initialization, Provider root
-├── models/
-│   └── song_model.dart        # Unified Song data model (compatible with MediaItem & on_audio_query)
-├── services/
-│   └── audio_handler.dart     # AudioService background daemon integrating just_audio
-├── providers/
-│   └── player_provider.dart   # Central ChangeNotifier managing playback state, queue, & permissions
-├── screens/
-│   ├── home_screen.dart       # Main tabbed view (Streams, Local, Playlists)
-│   └── now_playing_screen.dart# Full-screen player with album art & progress slider
-├── widgets/
-│   ├── mini_player.dart       # Bottom persistent mini-player
-│   └── song_tile.dart         # Reusable track tile widget
-└── theme/
-    └── app_theme.dart         # Design tokens (colors, dark theme, typography)
+```
+┌──────────────────────┐        ┌──────────────────────┐        ┌────────────────────┐
+│   Mobile app         │  HTTPS │   Backend            │  API   │   YouTube Music    │
+│                      │ ─────► │                      │ ─────► │                    │
+│  UI and navigation   │        │  Catalogue proxy     │        │  Songs, albums,    │
+│  Audio player        │        │  Authentication      │        │  playlists, lyrics │
+│  Local state & cache │ ◄───── │  Listen Together     │        └────────────────────┘
+└──────────────────────┘  sync  │  room and sync       │        ┌────────────────────┐
+          │                     └──────────────────────┘ ◄──────│  Google OAuth      │
+          └─────────────── sign-in redirect ───────────────────►└────────────────────┘
 ```
 
-## Getting Started
+- **Mobile app:** renders the UI, controls playback, and caches artwork and recently used data.
+- **Backend:** proxies catalogue requests to YouTube Music, handles authentication, and runs the room and sync service for Listen Together.
+- **Listen Together:** the host's playback state is sent to the backend, which broadcasts it to every device in the room so they stay in sync.
 
-1. Ensure Flutter is installed on your machine (`flutter --version`).
-2. Fetch dependencies:
-   ```bash
-   flutter pub get
-   ```
-3. Run on your connected device or emulator:
-   ```bash
-   flutter run
-   ```
+## Tech stack
+
+- Framework: `[add]`
+- State management: `[add]`
+- Audio playback: `[add]`
+- Backend: `[add]`
+- Auth: Google OAuth
+
+## Getting started
+
+### Prerequisites
+
+- Node.js `[version]` (or the runtime your project uses)
+- A Google Cloud project with an OAuth client
+- Access to the backend API
+
+### Setup
+
+```bash
+git clone https://github.com/<your-username>/<repo-name>.git
+cd <repo-name>
+cp .env.example .env   # fill in your own values
+npm install
+npm start
+```
+
+### Google OAuth
+
+1. Create an OAuth client in Google Cloud Console.
+2. Add your app's redirect URI under **Authorized redirect URIs**.
+3. For Android, add your package name and SHA-1 fingerprint.
+4. Put the client ID in `.env`. Never commit secrets to the repository.
+
+## Environment variables
+
+| Name | Description |
+|------|-------------|
+| `API_BASE_URL` | Backend base URL |
+| `GOOGLE_CLIENT_ID` | OAuth client ID |
+| `GOOGLE_REDIRECT_URI` | Must match the value registered in Google Cloud Console |
+
+## Roadmap
+
+- Podcast audio playback in-app
+- Faster startup and smoother scrolling
+- Offline downloads
+
+## Contributing
+
+Open an issue first to discuss larger changes. Keep pull requests focused, and describe how you tested them.
+
+## License
+
+`[Choose a license]`
