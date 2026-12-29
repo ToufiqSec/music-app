@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -7,72 +9,96 @@ import 'services/audio_handler.dart';
 import 'providers/audio_provider.dart';
 import 'providers/auth_provider.dart';
 import 'features/listen_together/providers/room_provider.dart';
+import 'core/network/app_http_client.dart';
 import 'core/services/supabase_service.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/mood_recommendation_engine.dart';
-import 'core/services/home_section_cache_store.dart';
+import 'core/utils/app_logger.dart';
 import 'screens/home_screen.dart';
 import 'screens/splash_screen.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_colors.dart';
 
 void main() {
-  // 1. Ensure Flutter binding is initialized first
-  WidgetsFlutterBinding.ensureInitialized();
-  debugPrint('[Startup] WidgetsFlutterBinding initialized.');
+  runZonedGuarded(() {
+    // 1. Ensure Flutter binding is initialized first
+    WidgetsFlutterBinding.ensureInitialized();
+    AppLogger.info('Startup', 'WidgetsFlutterBinding initialized.');
 
-  // Truly Edge-to-Edge display (transparent system bars, no black strips)
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-      statusBarBrightness: Brightness.dark,
-      systemNavigationBarColor: Colors.transparent,
-      systemNavigationBarDividerColor: Colors.transparent,
-      systemNavigationBarIconBrightness: Brightness.light,
-    ),
-  );
-
-  // 2. Global release mode error presentation to prevent blank/black screens
-  FlutterError.onError = (FlutterErrorDetails details) {
-    FlutterError.presentError(details);
-    debugPrint('[Startup Error] Uncaught Flutter Error: ${details.exceptionAsString()}');
-  };
-
-  ErrorWidget.builder = (FlutterErrorDetails details) {
-    return Material(
-      color: AppColors.swarvaBgDark,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline_rounded, color: Color(0xFFFF8FA3), size: 48),
-              const SizedBox(height: 16),
-              const Text(
-                'Initialization Issue',
-                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                details.exceptionAsString(),
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
+    // Truly Edge-to-Edge display (transparent system bars, no black strips)
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.light,
       ),
     );
-  };
 
-  // 3. Immediately invoke runApp with a lightweight bootstrap widget to guarantee first-frame rendering
-  debugPrint('[Startup] runApp() dispatched immediately.');
-  runApp(const MusicAppBootstrap());
+    // 2. Global release mode error boundaries to prevent blank/black screens & silent crashes
+    FlutterError.onError = (FlutterErrorDetails details) {
+      FlutterError.presentError(details);
+      AppLogger.error(
+        'FlutterError',
+        details.exceptionAsString(),
+        stackTrace: details.stack,
+      );
+    };
+
+    PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+      AppLogger.error(
+        'PlatformDispatcher',
+        'Uncaught platform/async error',
+        error: error,
+        stackTrace: stack,
+      );
+      return true;
+    };
+
+    ErrorWidget.builder = (FlutterErrorDetails details) {
+      return Material(
+        color: AppColors.swarvaBgDark,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline_rounded, color: Color(0xFFFF8FA3), size: 48),
+                const SizedBox(height: 16),
+                const Text(
+                  'Initialization Issue',
+                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  details.exceptionAsString(),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    };
+
+    // 3. Immediately invoke runApp with a lightweight bootstrap widget to guarantee first-frame rendering
+    AppLogger.info('Startup', 'runApp() dispatched immediately.');
+    runApp(const MusicAppBootstrap());
+  }, (Object error, StackTrace stack) {
+    AppLogger.error(
+      'ZoneGuard',
+      'Uncaught zone error',
+      error: error,
+      stackTrace: stack,
+    );
+  });
 }
 
 /// Lightweight App Bootstrap that guarantees immediate first-frame rendering
@@ -88,12 +114,25 @@ class _MusicAppBootstrapState extends State<MusicAppBootstrap> {
   AudioProvider? _audioProvider;
   AuthProvider? _authProvider;
   RoomProvider? _roomProvider;
+  VoidCallback? _authSettingsListener;
 
   @override
   void initState() {
     super.initState();
-    debugPrint('[Startup] MusicAppBootstrap initState()');
+    AppLogger.info('Startup', 'MusicAppBootstrap initState()');
     _initServices();
+  }
+
+  @override
+  void dispose() {
+    if (_authSettingsListener != null && _authProvider != null) {
+      _authProvider!.removeListener(_authSettingsListener!);
+    }
+    _roomProvider?.dispose();
+    _authProvider?.dispose();
+    _audioProvider?.dispose();
+    AppHttpClient.instance.dispose();
+    super.dispose();
   }
 
   Future<void> _initServices() async {
@@ -163,19 +202,24 @@ class _MusicAppBootstrapState extends State<MusicAppBootstrap> {
       final auth = AuthProvider();
       room.attachAudioProvider(audio);
 
-      // Wire user settings changes from AuthProvider to AudioProvider
-      auth.addListener(() {
+      // Track listener reference so it is cleanly removed on dispose
+      void syncSettings() {
         final settings = auth.settings;
         audio.setAutoplay(settings.autoplayEnabled);
         audio.setCrossfadeSeconds(settings.crossfadeSeconds.toDouble());
-      });
+      }
+
+      _authSettingsListener = syncSettings;
+      auth.addListener(syncSettings);
 
       setState(() {
         _audioProvider = audio;
         _authProvider = auth;
         _roomProvider = room;
       });
-      debugPrint('[Startup] Providers mounted, rendering HomeScreen.');
+      AppLogger.info('Startup', 'Providers mounted, rendering HomeScreen.');
+    } else {
+      await handler.dispose();
     }
   }
 

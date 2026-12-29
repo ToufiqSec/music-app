@@ -47,17 +47,6 @@ class PlaybackResolutionResult {
 /// Centralized Audio Playback Resolver (Requirement A2.1 & A5)
 /// Handles songs, podcasts, Sunday Sessions, and audiobooks uniformly.
 class PlaybackResolver {
-  static const List<String> _validAudioExtensions = [
-    '.mp3',
-    '.m4a',
-    '.aac',
-    '.ogg',
-    '.wav',
-    '.flac',
-    '.opus',
-    '.mp4',
-  ];
-
   /// Determines if an http:// URL is safe to upgrade to https://.
   /// Preserves plain HTTP for localhost, LAN IPs, mDNS, and custom ports (Issue 1.2).
   static bool shouldUpgradeToHttps(String url) {

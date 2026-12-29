@@ -1,15 +1,15 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import '../providers/audio_provider.dart';
 import '../features/music/models/music_models.dart';
 import '../core/crypto/des_ecb.dart';
+import '../core/network/app_http_client.dart';
 import '../core/services/curated_tracks.dart';
 import '../core/services/artwork_resolver.dart';
+import '../core/utils/app_logger.dart';
 import '../widgets/app_profile_avatar.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radii.dart';
@@ -187,20 +187,17 @@ class _AlbumsScreenState extends State<AlbumsScreen>
       setState(() => _isLoadingDynamicAlbums = true);
     }
 
-    try {
-      final uri = Uri.parse(
-        'https://www.jiosaavn.com/api.php?__call=search.getAlbumResults&_format=json&cc=in&n=24&p=1&q=${Uri.encodeComponent(cleanQuery)}',
-      );
-      final response = await http.get(uri, headers: {
-        'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        'Accept': 'application/json',
-      }).timeout(const Duration(seconds: 7));
+    final uri = Uri.parse(
+      'https://www.jiosaavn.com/api.php?__call=search.getAlbumResults&_format=json&cc=in&n=24&p=1&q=${Uri.encodeComponent(cleanQuery)}',
+    );
+    final result = await AppHttpClient.instance.getJson(
+      uri,
+      timeout: const Duration(seconds: 7),
+    );
 
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        final results = data['results'] as List<dynamic>? ?? [];
-
+    result.fold(
+      onSuccess: (data) {
+        final results = (data is Map ? data['results'] : null) as List<dynamic>? ?? [];
         final fetched = <AlbumData>[];
         final seenIds = <String>{};
 
@@ -247,15 +244,14 @@ class _AlbumsScreenState extends State<AlbumsScreen>
             _isLoadingDynamicAlbums = false;
           });
         }
-        return;
-      }
-    } catch (e) {
-      debugPrint('[AlbumsScreen] Failed to fetch dynamic albums: $e');
-    }
-
-    if (mounted) {
-      setState(() => _isLoadingDynamicAlbums = false);
-    }
+      },
+      onFailure: (error) {
+        AppLogger.warn('AlbumsScreen', 'Failed to fetch dynamic albums', error);
+        if (mounted) {
+          setState(() => _isLoadingDynamicAlbums = false);
+        }
+      },
+    );
   }
 
   Future<void> _onRefresh() async {
@@ -489,14 +485,17 @@ class _AlbumsScreenState extends State<AlbumsScreen>
 
     if (tracks.isEmpty && album.id.startsWith('saavn_album_')) {
       final rawAlbumId = album.id.replaceFirst('saavn_album_', '');
-      try {
-        final uri = Uri.parse(
-          'https://www.jiosaavn.com/api.php?__call=content.getAlbumDetails&_format=json&cc=in&albumid=$rawAlbumId',
-        );
-        final resp = await http.get(uri).timeout(const Duration(seconds: 7));
-        if (resp.statusCode == 200) {
-          final data = json.decode(resp.body);
-          final songs = data['songs'] as List<dynamic>? ?? [];
+      final uri = Uri.parse(
+        'https://www.jiosaavn.com/api.php?__call=content.getAlbumDetails&_format=json&cc=in&albumid=$rawAlbumId',
+      );
+      final result = await AppHttpClient.instance.getJson(
+        uri,
+        timeout: const Duration(seconds: 7),
+      );
+
+      result.fold(
+        onSuccess: (data) {
+          final songs = (data is Map ? data['songs'] : null) as List<dynamic>? ?? [];
 
           for (final s in songs) {
             final encryptedUrl = s['encrypted_media_url'] as String? ?? '';
@@ -536,10 +535,11 @@ class _AlbumsScreenState extends State<AlbumsScreen>
           if (tracks.isNotEmpty) {
             _tracksCache[album.id] = tracks;
           }
-        }
-      } catch (e) {
-        debugPrint('[AlbumsScreen] Failed to load album tracks: $e');
-      }
+        },
+        onFailure: (error) {
+          AppLogger.warn('AlbumsScreen', 'Failed to load album tracks', error);
+        },
+      );
     } else if (tracks.isEmpty && album.isPersonalPlaylist) {
       tracks = await audio.getPlaylistTracks(album.title);
     }
