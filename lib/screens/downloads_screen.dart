@@ -223,7 +223,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                                       leading: ClipRRect(
                                         borderRadius: AppRadii.borderSmall,
                                         child: CascadingArtwork(
-                                          key: ValueKey('down_art_${track.id}'),
+                                          key: ValueKey('down_art_${track.id}_${track.thumbnailUrl}'),
                                           trackId: track.id,
                                           imageUrl: track.thumbnailUrl,
                                           title: track.title,

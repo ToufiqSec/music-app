@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../features/music/models/music_models.dart';
 import '../../widgets/cascading_artwork.dart';
 import '../../theme/app_radii.dart';
@@ -77,7 +76,7 @@ class AppArtworkImage extends StatelessWidget {
     BorderRadius? borderRadius,
   }) {
     return AppArtworkImage(
-      key: key ?? ValueKey('track_art_${track.id}'),
+      key: key ?? ValueKey('track_art_${track.id}_${track.thumbnailUrl}'),
       trackId: track.id,
       imageUrl: track.thumbnailUrl,
       title: track.title,
@@ -92,10 +91,11 @@ class AppArtworkImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final effectiveRadius = borderRadius ?? BorderRadius.circular(AppRadii.sm);
+    final resolvedUrl = ArtworkResolver.resolveArtwork(imageUrl);
     return CascadingArtwork(
-      key: key ?? ValueKey('cascading_art_${trackId ?? title}_${imageUrl ?? ""}'),
+      key: key ?? ValueKey('cascading_art_${trackId ?? title}_$resolvedUrl'),
       trackId: trackId,
-      imageUrl: imageUrl,
+      imageUrl: resolvedUrl,
       title: title,
       artist: artist,
       width: width,

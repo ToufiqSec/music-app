@@ -252,7 +252,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                         child: Transform.scale(
                           scale: 1.08,
                           child: CascadingArtwork(
-                            key: ValueKey('hero_art_${track.id}'),
+                            key: ValueKey('hero_art_${track.id}_${track.thumbnailUrl}'),
                             trackId: track.id,
                             imageUrl: track.thumbnailUrl,
                             title: track.title,

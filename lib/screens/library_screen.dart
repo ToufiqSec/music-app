@@ -517,7 +517,7 @@ class LibraryScreen extends StatelessWidget {
                               leading: ClipRRect(
                                 borderRadius: AppRadii.borderSmall,
                                 child: CascadingArtwork(
-                                  key: ValueKey('pinned_art_${track.id}'),
+                                  key: ValueKey('pinned_art_${track.id}_${track.thumbnailUrl}'),
                                   trackId: track.id,
                                   imageUrl: track.thumbnailUrl,
                                   title: track.title,
@@ -657,7 +657,7 @@ class LibraryScreen extends StatelessWidget {
                                         leading: ClipRRect(
                                           borderRadius: AppRadii.borderSmall,
                                           child: CascadingArtwork(
-                                            key: ValueKey('liked_art_${track.id}'),
+                                            key: ValueKey('liked_art_${track.id}_${track.thumbnailUrl}'),
                                             trackId: track.id,
                                             imageUrl: track.thumbnailUrl,
                                             title: track.title,

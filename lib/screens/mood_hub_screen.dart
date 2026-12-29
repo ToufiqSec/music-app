@@ -675,7 +675,7 @@ class _MoodHubScreenState extends State<MoodHubScreen> {
               leading: ClipRRect(
                 borderRadius: AppRadii.borderSmall,
                 child: CascadingArtwork(
-                  key: ValueKey('mood_art_${track.id}'),
+                  key: ValueKey('mood_art_${track.id}_${track.thumbnailUrl}'),
                   trackId: track.id,
                   imageUrl: track.thumbnailUrl,
                   title: track.title,

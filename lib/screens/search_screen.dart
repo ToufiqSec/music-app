@@ -553,7 +553,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 leading: ClipRRect(
                   borderRadius: AppRadii.borderSmall,
                   child: CascadingArtwork(
-                    key: ValueKey('search_art_${track.id}'),
+                    key: ValueKey('search_art_${track.id}_${track.thumbnailUrl}'),
                     trackId: track.id,
                     imageUrl: track.thumbnailUrl,
                     title: track.title,
@@ -776,7 +776,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 leading: ClipRRect(
                   borderRadius: AppRadii.borderSmall,
                   child: CascadingArtwork(
-                    key: ValueKey('recent_search_art_${track.id}'),
+                    key: ValueKey('recent_search_art_${track.id}_${track.thumbnailUrl}'),
                     trackId: track.id,
                     imageUrl: track.thumbnailUrl,
                     title: track.title,

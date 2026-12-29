@@ -421,7 +421,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(AppRadii.lg),
                     child: CascadingArtwork(
-                      key: ValueKey('room_art_${currentTrack?.id}'),
+                      key: ValueKey('room_art_${currentTrack?.id}_${currentTrack?.thumbnailUrl ?? ''}'),
                       trackId: currentTrack?.id,
                       imageUrl: currentTrack?.thumbnail ?? currentTrack?.thumbnailUrl,
                       title: currentTrack?.title ?? 'No Track Playing',
@@ -722,7 +722,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                   width: 44,
                   height: 44,
                   child: CascadingArtwork(
-                    key: ValueKey('room_queue_art_${track.id}'),
+                    key: ValueKey('room_queue_art_${track.id}_${track.thumbnailUrl}'),
                     trackId: track.id,
                     imageUrl: track.thumbnail.isNotEmpty ? track.thumbnail : track.thumbnailUrl,
                     title: track.title,
@@ -768,7 +768,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
               width: 44,
               height: 44,
               child: CascadingArtwork(
-                key: ValueKey('room_hist_art_${track.id}'),
+                key: ValueKey('room_hist_art_${track.id}_${track.thumbnailUrl}'),
                 trackId: track.id,
                 imageUrl: track.thumbnail.isNotEmpty ? track.thumbnail : track.thumbnailUrl,
                 title: track.title,
@@ -1000,7 +1000,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                               width: 44,
                               height: 44,
                               child: CascadingArtwork(
-                                key: ValueKey('room_search_art_${track.id}'),
+                                key: ValueKey('room_search_art_${track.id}_${track.thumbnailUrl}'),
                                 trackId: track.id,
                                 imageUrl: track.thumbnail.isNotEmpty ? track.thumbnail : track.thumbnailUrl,
                                 title: track.title,

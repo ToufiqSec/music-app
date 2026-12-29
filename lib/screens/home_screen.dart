@@ -1274,7 +1274,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                           width: 50,
                           height: 50,
                           child: CascadingArtwork(
-                            key: ValueKey('recent_art_${track.id}'),
+                            key: ValueKey('recent_art_${track.id}_${track.thumbnailUrl}'),
                             trackId: track.id,
                             imageUrl: track.thumbnailUrl,
                             title: track.title,
@@ -1565,7 +1565,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                               width: 48,
                               height: 48,
                               child: CascadingArtwork(
-                                key: ValueKey('see_all_art_${t.id}'),
+                                key: ValueKey('see_all_art_${t.id}_${t.thumbnailUrl}'),
                                 trackId: t.id,
                                 imageUrl: t.thumbnailUrl,
                                 title: t.title,
@@ -1895,7 +1895,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                           width: 64,
                           height: 64,
                           child: CascadingArtwork(
-                            key: ValueKey('quick_art_${track.id}'),
+                            key: ValueKey('quick_art_${track.id}_${track.thumbnailUrl}'),
                             trackId: track.id,
                             imageUrl: track.thumbnailUrl,
                             title: track.title,
@@ -1985,7 +1985,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                     width: 140,
                     height: 130,
                     child: CascadingArtwork(
-                      key: ValueKey('trending_art_${track.id}'),
+                      key: ValueKey('trending_art_${track.id}_${track.thumbnailUrl}'),
                       trackId: track.id,
                       imageUrl: track.thumbnailUrl,
                       title: track.title,
@@ -2350,7 +2350,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                           width: 44,
                           height: 44,
                           child: CascadingArtwork(
-                            key: ValueKey('hist_art_${t.id}'),
+                            key: ValueKey('hist_art_${t.id}_${t.thumbnailUrl}'),
                             trackId: t.id,
                             imageUrl: t.thumbnailUrl,
                             title: t.title,

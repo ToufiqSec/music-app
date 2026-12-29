@@ -84,13 +84,36 @@ class YoutubeTrack {
     );
   }
 
+  static String _resolveArtUrl(String raw) {
+    var url = raw.trim();
+    if (url.isEmpty) return '';
+    if (url.startsWith('http://')) {
+      url = 'https://${url.substring(7)}';
+    }
+    if (url.contains('ytimg.com') || url.contains('youtube.com')) {
+      if (url.contains('/maxresdefault.jpg')) {
+        url = url.replaceAll('/maxresdefault.jpg', '/hqdefault.jpg');
+      } else if (url.contains('/default.jpg') &&
+          !url.contains('/hqdefault.jpg') &&
+          !url.contains('/mqdefault.jpg')) {
+        url = url.replaceAll('/default.jpg', '/hqdefault.jpg');
+      }
+    }
+    if (url.contains('jiosaavn') || url.contains('saavncdn')) {
+      url = url.replaceAll('50x50', '500x500').replaceAll('150x150', '500x500');
+    }
+    return url;
+  }
+
   MediaItem toMediaItem() {
+    final resolvedArt = _resolveArtUrl(thumbnailUrl);
     return MediaItem(
       id: id,
       title: title,
       artist: artist,
+      album: album,
       duration: Duration(seconds: durationSeconds),
-      artUri: thumbnailUrl.isNotEmpty ? Uri.tryParse(thumbnailUrl) : null,
+      artUri: resolvedArt.isNotEmpty ? Uri.tryParse(resolvedArt) : null,
       extras: {
         'audioStreamUrl': audioStreamUrl,
         'localFilePath': localFilePath,

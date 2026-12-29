@@ -75,35 +75,38 @@ class _CascadingArtworkState extends State<CascadingArtwork> {
         final videoId = ytMatch.group(1)!;
         final isSmallThumbnail = widget.width != null && widget.width! <= 120;
         
-        // Prioritize guaranteed available tiers to prevent 404 network stalls
+        // Prioritize high -> medium -> default chain for the same video ID
         final List<String> tiers;
         if (original.contains('hqdefault.jpg')) {
           tiers = [
             'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
             'https://i.ytimg.com/vi/$videoId/mqdefault.jpg',
-            'https://i.ytimg.com/vi/$videoId/maxresdefault.jpg',
+            'https://i.ytimg.com/vi/$videoId/default.jpg',
           ];
         } else if (original.contains('mqdefault.jpg')) {
           tiers = [
             'https://i.ytimg.com/vi/$videoId/mqdefault.jpg',
             'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
+            'https://i.ytimg.com/vi/$videoId/default.jpg',
           ];
         } else if (original.contains('maxresdefault.jpg')) {
           tiers = [
             'https://i.ytimg.com/vi/$videoId/maxresdefault.jpg',
             'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
             'https://i.ytimg.com/vi/$videoId/mqdefault.jpg',
+            'https://i.ytimg.com/vi/$videoId/default.jpg',
           ];
         } else {
           tiers = isSmallThumbnail
               ? [
                   'https://i.ytimg.com/vi/$videoId/mqdefault.jpg',
                   'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
+                  'https://i.ytimg.com/vi/$videoId/default.jpg',
                 ]
               : [
                   'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
                   'https://i.ytimg.com/vi/$videoId/mqdefault.jpg',
-                  'https://i.ytimg.com/vi/$videoId/maxresdefault.jpg',
+                  'https://i.ytimg.com/vi/$videoId/default.jpg',
                 ];
         }
         list.clear();
@@ -143,8 +146,10 @@ class _CascadingArtworkState extends State<CascadingArtwork> {
   }
 
   Widget _buildShimmer() {
-    final titleTrimmed = widget.title.trim();
-    final letter = titleTrimmed.isNotEmpty ? titleTrimmed.substring(0, 1).toUpperCase() : '';
+    final iconSize = ((widget.height != null && widget.height!.isFinite)
+            ? widget.height! * 0.36
+            : 24.0)
+        .clamp(16.0, 34.0);
     return Container(
       width: widget.width,
       height: widget.height,
@@ -153,68 +158,33 @@ class _CascadingArtworkState extends State<CascadingArtwork> {
         borderRadius: widget.borderRadius ?? AppRadii.borderMedium,
       ),
       alignment: Alignment.center,
-      child: letter.isNotEmpty
-          ? Text(
-              letter,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.3),
-                fontSize: ((widget.height != null && widget.height!.isFinite)
-                        ? widget.height! * 0.35
-                        : 24.0)
-                    .clamp(14.0, 32.0),
-                fontWeight: FontWeight.bold,
-              ),
-            )
-          : Icon(
-              Icons.music_note_rounded,
-              color: Colors.white.withValues(alpha: 0.2),
-              size: 24,
-            ),
+      child: Icon(
+        Icons.music_note_rounded,
+        color: Colors.white.withValues(alpha: 0.22),
+        size: iconSize,
+      ),
     );
   }
 
-  /// Deterministic letter tile fallback shown when no valid artwork URL exists or network loading fails.
-  /// Uses the initial letter of the title mapped to a themed gradient.
+  /// Neutral placeholder shown when artwork is unavailable or fails to load.
+  /// Never displays another track's artwork or a colorful letter tile.
   Widget _buildLetterTileFallback() {
-    final titleTrimmed = widget.title.trim();
-    final letter = titleTrimmed.isNotEmpty ? titleTrimmed.substring(0, 1).toUpperCase() : 'M';
-    final hash = widget.title.hashCode.abs();
-    final gradients = [
-      [const Color(0xFF6366F1), const Color(0xFF4338CA)],
-      [const Color(0xFFEC4899), const Color(0xFFBE185D)],
-      [const Color(0xFF8B5CF6), const Color(0xFF6D28D9)],
-      [const Color(0xFF10B981), const Color(0xFF047857)],
-      [const Color(0xFFF59E0B), const Color(0xFFD97706)],
-      [const Color(0xFF3B82F6), const Color(0xFF1D4ED8)],
-      [const Color(0xFF14B8A6), const Color(0xFF0F766E)],
-    ];
-    final selectedColors = gradients[hash % gradients.length];
-    final fontSize = ((widget.height != null && widget.height!.isFinite)
-            ? widget.height! * 0.4
-            : 32.0)
-        .clamp(18.0, 48.0)
-        .toDouble();
-
+    final iconSize = ((widget.height != null && widget.height!.isFinite)
+            ? widget.height! * 0.38
+            : 26.0)
+        .clamp(18.0, 44.0);
     return Container(
       width: widget.width,
       height: widget.height,
       decoration: BoxDecoration(
+        color: AppColors.surface2,
         borderRadius: widget.borderRadius ?? AppRadii.borderMedium,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: selectedColors,
-        ),
       ),
       alignment: Alignment.center,
-      child: Text(
-        letter,
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: fontSize,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 1.2,
-        ),
+      child: Icon(
+        Icons.music_note_rounded,
+        color: AppColors.primarySoft.withValues(alpha: 0.55),
+        size: iconSize,
       ),
     );
   }
@@ -232,15 +202,17 @@ class _CascadingArtworkState extends State<CascadingArtwork> {
 
     final currentUrl = _candidates[_fallbackIndex];
 
-    // Safely calculate dimensions using safeInt and checking isFinite to prevent 'Infinity or NaN toInt'
+    // Safely calculate dimensions using safeInt and checking isFinite to prevent 'Infinity or NaN toInt'.
+    // Allow up to 960px in memory and 800px on disk so panoramic banners & Now Playing stay crisp.
     final safeW = (widget.width != null && widget.width!.isFinite)
         ? safeInt(widget.width, fallback: 156)
         : 156;
     final safeH = (widget.height != null && widget.height!.isFinite)
         ? safeInt(widget.height, fallback: 112)
         : 112;
-    final memWidth = safeInt(safeW * 1.5, fallback: 180).clamp(60, 360);
-    final memHeight = safeInt(safeH * 1.5, fallback: 180).clamp(60, 360);
+    final memWidth = safeInt(safeW * 2.0, fallback: 312).clamp(64, 960);
+    final memHeight = safeInt(safeH * 2.0, fallback: 224).clamp(64, 960);
+    final diskMax = (memWidth > memHeight ? memWidth : memHeight).clamp(360, 800);
     final targetSize = '${safeW}x$safeH';
 
     final cacheId = _effectiveIdentity;
@@ -260,8 +232,8 @@ class _CascadingArtworkState extends State<CascadingArtwork> {
         fit: widget.fit,
         memCacheWidth: memWidth,
         memCacheHeight: memHeight,
-        maxWidthDiskCache: 360,
-        maxHeightDiskCache: 360,
+        maxWidthDiskCache: diskMax,
+        maxHeightDiskCache: diskMax,
         placeholder: (_, __) => _buildShimmer(),
         imageBuilder: (context, imageProvider) {
           // If card was recycled and an old image arrived, reject it

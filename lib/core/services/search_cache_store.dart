@@ -72,14 +72,11 @@ class SearchCacheStore {
           final data = entry.value as Map<String, dynamic>;
           final timestamp = DateTime.parse(data['timestamp'] as String);
           final rawTracks = data['tracks'] as List<dynamic>? ?? [];
-          final tracks = rawTracks.map((t) => YoutubeTrack(
-            id: t['id'] ?? '',
-            title: t['title'] ?? '',
-            artist: t['artist'] ?? '',
-            thumbnailUrl: t['thumbnailUrl'] ?? '',
-            durationSeconds: (t['durationSeconds'] as num?)?.toInt() ?? 0,
-            audioStreamUrl: t['audioStreamUrl'],
-          )).where((t) => t.id.isNotEmpty).toList();
+          final tracks = rawTracks
+              .whereType<Map>()
+              .map((t) => YoutubeTrack.fromJson(Map<String, dynamic>.from(t)))
+              .where((t) => t.id.isNotEmpty)
+              .toList();
 
           _memoryCache[query.toLowerCase()] = CachedQueryResult(
             tracks: tracks,
@@ -109,14 +106,7 @@ class SearchCacheStore {
         for (final entry in _memoryCache.entries) {
           mapToSave[entry.key] = {
             'timestamp': entry.value.timestamp.toIso8601String(),
-            'tracks': entry.value.tracks.map((t) => {
-              'id': t.id,
-              'title': t.title,
-              'artist': t.artist,
-              'thumbnailUrl': t.thumbnailUrl,
-              'durationSeconds': t.durationSeconds,
-              'audioStreamUrl': t.audioStreamUrl,
-            }).toList(),
+            'tracks': entry.value.tracks.map((t) => t.toJson()).toList(),
           };
         }
         await cacheFile.writeAsString(json.encode(mapToSave));

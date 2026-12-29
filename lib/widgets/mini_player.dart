@@ -148,7 +148,7 @@ class MiniPlayer extends StatelessWidget {
                                     ],
                                   ),
                                   child: CascadingArtwork(
-                                    key: ValueKey('mini_art_${track.id}'),
+                                    key: ValueKey('mini_art_${track.id}_${track.thumbnailUrl}'),
                                     trackId: track.id,
                                     imageUrl: track.thumbnailUrl,
                                     title: track.title,
