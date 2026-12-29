@@ -3,12 +3,14 @@ import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 import '../core/services/firebase_auth_service.dart';
 import '../core/services/supabase_service.dart';
+import '../core/utils/app_logger.dart';
 
 class AuthProvider extends ChangeNotifier {
   UserProfileData? _profile;
   UserSettingsData _settings = const UserSettingsData();
   bool _isLoading = false;
   String? _errorMessage;
+  String? _cloudSyncWarning;
   StreamSubscription<fb.User?>? _authSubscription;
 
   AuthProvider() {
@@ -22,6 +24,8 @@ class AuthProvider extends ChangeNotifier {
   UserSettingsData get settings => _settings;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+  String? get cloudSyncWarning => _cloudSyncWarning;
+  bool get isCloudSyncReady => SupabaseService.isAuthenticated;
 
   String get displayName {
     final user = currentUser;
@@ -75,16 +79,25 @@ class AuthProvider extends ChangeNotifier {
           avatarUrl: user.photoURL ?? '',
         );
 
-        // Sync with cloud database if available
+        // Sync with cloud database if available and surface bridge errors for diagnostics
         try {
           if (!SupabaseService.isAuthenticated && FirebaseAuthService.lastGoogleIdToken != null) {
-            await SupabaseService.syncFirebaseSession(
+            final bridged = await SupabaseService.syncFirebaseSession(
               googleIdToken: FirebaseAuthService.lastGoogleIdToken,
               googleAccessToken: FirebaseAuthService.lastGoogleAccessToken,
             );
+            _cloudSyncWarning = bridged
+                ? null
+                : 'Signed in locally. Cloud sync session could not be established.';
           }
-          await SupabaseService.syncDownAllUserData();
-        } catch (_) {}
+          if (SupabaseService.isAuthenticated) {
+            await SupabaseService.syncDownAllUserData();
+            _cloudSyncWarning = null;
+          }
+        } catch (e) {
+          _cloudSyncWarning = 'Cloud sync is temporarily unavailable.';
+          AppLogger.warn('AuthProvider', 'Supabase session sync failed', e);
+        }
 
         notifyListeners();
       } else {
@@ -125,11 +138,17 @@ class AuthProvider extends ChangeNotifier {
       );
       if (cred.user != null) {
         try {
-          await SupabaseService.syncEmailSession(
+          final bridged = await SupabaseService.syncEmailSession(
             email: email,
             password: password,
           );
-        } catch (_) {}
+          _cloudSyncWarning = bridged
+              ? null
+              : 'Cloud sync session is offline. Listen Together may require re-sync.';
+        } catch (e) {
+          _cloudSyncWarning = 'Cloud sync is temporarily unavailable.';
+          AppLogger.warn('AuthProvider', 'Email session bridge failed', e);
+        }
         await _loadProfileAndSettings();
         _setLoading(false);
         return true;
@@ -160,11 +179,17 @@ class AuthProvider extends ChangeNotifier {
       );
       if (cred.user != null) {
         try {
-          await SupabaseService.syncEmailSession(
+          final bridged = await SupabaseService.syncEmailSession(
             email: email,
             password: password,
           );
-        } catch (_) {}
+          _cloudSyncWarning = bridged
+              ? null
+              : 'Cloud sync session is offline. Listen Together may require re-sync.';
+        } catch (e) {
+          _cloudSyncWarning = 'Cloud sync is temporarily unavailable.';
+          AppLogger.warn('AuthProvider', 'Email session bridge failed', e);
+        }
         await _loadProfileAndSettings();
         _setLoading(false);
         return true;
