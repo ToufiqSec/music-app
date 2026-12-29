@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../music/models/music_models.dart';
 import '../models/room_models.dart';
 import '../../../core/services/supabase_service.dart';
+import '../../../core/utils/app_logger.dart';
 
 class RoomService {
   final SupabaseClient _client = SupabaseService.client;
@@ -26,15 +27,40 @@ class RoomService {
     }
   }
 
+  /// Ensures the Supabase session is active and refreshes it if close to expiry.
+  /// Never logs tokens or sensitive credentials.
+  Future<User> _requireAuthenticatedUser(String action) async {
+    var session = _client.auth.currentSession;
+    var user = _client.auth.currentUser;
+
+    if (session != null && session.isExpired) {
+      AppLogger.info('RoomService', 'Session expired before $action; attempting refresh.');
+      try {
+        final refreshed = await _client.auth.refreshSession();
+        session = refreshed.session;
+        user = refreshed.user ?? _client.auth.currentUser;
+      } catch (e) {
+        AppLogger.warn('RoomService', 'Session refresh failed before $action', e);
+      }
+    }
+
+    AppLogger.info(
+      'RoomService',
+      'Auth state for $action | hasSession=${session != null} hasUser=${user != null}',
+    );
+
+    if (user == null) {
+      throw Exception('You must be logged in to $action.');
+    }
+    return user;
+  }
+
   /// Create a new room with a unique 6-character code (Spec Section 3 & 4)
   Future<RoomModel> createRoom({
     required String displayName,
     String? avatarUrl,
   }) async {
-    final user = _client.auth.currentUser;
-    if (user == null) {
-      throw Exception('You must be logged in to create a room.');
-    }
+    final user = await _requireAuthenticatedUser('create a room');
 
     try {
       final res = await _client.rpc('create_room', params: {
@@ -49,14 +75,17 @@ class RoomService {
       }
       throw Exception('Unexpected create_room response: $res');
     } catch (e) {
-      debugPrint('[RoomService] create_room RPC error: $e');
+      AppLogger.warn('RoomService', 'create_room RPC error; trying table fallback', e);
       // Fallback: direct table insert if RPC is missing
-      return _createRoomFallback(displayName: displayName, avatarUrl: avatarUrl);
+      return _createRoomFallback(user: user, displayName: displayName, avatarUrl: avatarUrl);
     }
   }
 
-  Future<RoomModel> _createRoomFallback({required String displayName, String? avatarUrl}) async {
-    final user = _client.auth.currentUser!;
+  Future<RoomModel> _createRoomFallback({
+    required User user,
+    required String displayName,
+    String? avatarUrl,
+  }) async {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     final code = List.generate(6, (i) => chars[(DateTime.now().microsecondsSinceEpoch + i) % chars.length]).join();
 
@@ -96,10 +125,7 @@ class RoomService {
     required String displayName,
     String? avatarUrl,
   }) async {
-    final user = _client.auth.currentUser;
-    if (user == null) {
-      throw Exception('You must be logged in to join a room.');
-    }
+    await _requireAuthenticatedUser('join a room');
 
     final cleanCode = code.toUpperCase().trim();
     if (cleanCode.length != 6) {

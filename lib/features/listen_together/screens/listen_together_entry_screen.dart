@@ -4,8 +4,11 @@ import '../../../theme/app_colors.dart';
 import '../../../theme/app_radii.dart';
 import '../../../theme/app_text_styles.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../core/services/firebase_auth_service.dart';
+import '../../../core/services/supabase_service.dart';
+import '../../../core/utils/app_logger.dart';
+import '../../../screens/login_screen.dart';
 import '../providers/room_provider.dart';
-import '../widgets/room_share_sheet.dart';
 import 'join_room_screen.dart';
 import 'room_screen.dart';
 
@@ -27,67 +30,167 @@ class _ListenTogetherEntryScreenState extends State<ListenTogetherEntryScreen> {
     });
   }
 
-  Future<void> _handleCreateRoom() async {
-    final auth = context.read<AuthProvider>();
-    final roomProvider = context.read<RoomProvider>();
-
-    final nameController = TextEditingController(text: auth.displayName);
-
-    final confirmed = await showDialog<bool>(
+  Future<void> _promptSignIn(String actionLabel) async {
+    final shouldSignIn = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface1,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.lg)),
-        title: Text('Create Listen Together Room', style: AppTextStyles.h3),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'You will be the room host with full control over the queue and member permissions.',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-            ),
-            const SizedBox(height: 18),
-            TextField(
-              controller: nameController,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                labelText: 'Your Host Name',
-                labelStyle: const TextStyle(color: AppColors.textSecondary),
-                filled: true,
-                fillColor: AppColors.surface2,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadii.md),
-                ),
-              ),
-            ),
-          ],
+        title: Text('Sign in required', style: AppTextStyles.h3),
+        content: Text(
+          'Please sign in to $actionLabel in Listen Together.',
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13.5, height: 1.4),
         ),
         actions: [
           TextButton(
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
             onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primarySoft,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.sm)),
             ),
-            child: const Text('Start Room', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
             onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Sign In', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
     );
 
-    if (confirmed != true) return;
+    if (shouldSignIn == true && mounted) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+      );
+    }
+  }
+
+  Future<bool> _ensureCloudAuthReady(String actionLabel) async {
+    final auth = context.read<AuthProvider>();
+    final initialSession = SupabaseService.client.auth.currentSession;
+    AppLogger.info(
+      'ListenTogether',
+      'Auth check before $actionLabel | firebaseSignedIn=${auth.isAuthenticated} '
+          'supabaseSignedIn=${SupabaseService.isAuthenticated} '
+          'sessionExpired=${initialSession?.isExpired ?? true} '
+          'hasGoogleIdToken=${FirebaseAuthService.lastGoogleIdToken != null}',
+    );
+
+    if (!auth.isAuthenticated && initialSession == null) {
+      await _promptSignIn(actionLabel);
+      return false;
+    }
+
+    if (initialSession == null || initialSession.isExpired) {
+      await SupabaseService.syncFirebaseSession(
+        googleIdToken: FirebaseAuthService.lastGoogleIdToken,
+        googleAccessToken: FirebaseAuthService.lastGoogleAccessToken,
+      );
+    }
+
+    final refreshedSession = SupabaseService.client.auth.currentSession;
+    if (refreshedSession == null || refreshedSession.isExpired || SupabaseService.currentUser == null) {
+      if (!mounted) return false;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Cloud session expired. Please sign in again to continue.',
+              style: TextStyle(color: Colors.white),
+            ),
+            backgroundColor: AppColors.surface2,
+            behavior: SnackBarBehavior.floating,
+            action: SnackBarAction(
+              label: 'Sign In',
+              textColor: AppColors.primarySoft,
+              onPressed: () {
+                if (mounted) {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const LoginScreen()),
+                  );
+                }
+              },
+            ),
+          ),
+        );
+      return false;
+    }
+
+    return true;
+  }
+
+  Future<void> _handleCreateRoom() async {
+    final authReady = await _ensureCloudAuthReady('create a room');
+    if (!authReady || !mounted) return;
+
+    final auth = context.read<AuthProvider>();
+    final roomProvider = context.read<RoomProvider>();
+
+    final nameController = TextEditingController(text: auth.displayName);
+    String hostName = 'Host';
+    bool? confirmed;
+
+    try {
+      confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.surface1,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.lg)),
+          title: Text('Create Listen Together Room', style: AppTextStyles.h3),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'You will be the room host with full control over the queue and member permissions.',
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+              ),
+              const SizedBox(height: 18),
+              TextField(
+                controller: nameController,
+                style: const TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                  labelText: 'Your Host Name',
+                  labelStyle: const TextStyle(color: AppColors.textSecondary),
+                  filled: true,
+                  fillColor: AppColors.surface2,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+              onPressed: () => Navigator.of(ctx).pop(false),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primarySoft,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.sm)),
+              ),
+              child: const Text('Start Room', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              onPressed: () => Navigator.of(ctx).pop(true),
+            ),
+          ],
+        ),
+      );
+      hostName = nameController.text.trim().isNotEmpty
+          ? nameController.text.trim()
+          : 'Host';
+    } finally {
+      nameController.dispose();
+    }
+
+    if (confirmed != true || !mounted) return;
 
     setState(() => _isCreating = true);
 
     final success = await roomProvider.createRoom(
-      displayName: nameController.text.trim().isNotEmpty
-          ? nameController.text.trim()
-          : 'Host',
+      displayName: hostName,
     );
 
     if (!mounted) return;
@@ -296,7 +399,9 @@ class _ListenTogetherEntryScreenState extends State<ListenTogetherEntryScreen> {
                     'Join Room with Code',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
-                  onPressed: () {
+                  onPressed: () async {
+                    final authReady = await _ensureCloudAuthReady('join a room');
+                    if (!authReady || !context.mounted) return;
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const JoinRoomScreen()),
                     );

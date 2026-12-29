@@ -5,7 +5,9 @@ import '../models/room_models.dart';
 import '../services/room_service.dart';
 import '../services/room_sync_engine.dart';
 import '../../../providers/audio_provider.dart';
+import '../../../core/services/firebase_auth_service.dart';
 import '../../../core/services/supabase_service.dart';
+import '../../../core/utils/app_logger.dart';
 
 class RoomProvider extends ChangeNotifier {
   final RoomService _roomService = RoomService();
@@ -92,6 +94,12 @@ class RoomProvider extends ChangeNotifier {
     _setLoading(true);
     _clearError();
 
+    AppLogger.info(
+      'RoomProvider',
+      'createRoom | firebaseSignedIn=${FirebaseAuthService.isAuthenticated} '
+          'supabaseSignedIn=${SupabaseService.isAuthenticated}',
+    );
+
     try {
       final room = await _roomService.createRoom(
         displayName: displayName,
@@ -116,6 +124,12 @@ class RoomProvider extends ChangeNotifier {
   }) async {
     _setLoading(true);
     _clearError();
+
+    AppLogger.info(
+      'RoomProvider',
+      'joinRoom | firebaseSignedIn=${FirebaseAuthService.isAuthenticated} '
+          'supabaseSignedIn=${SupabaseService.isAuthenticated}',
+    );
 
     try {
       final room = await _roomService.joinRoom(
