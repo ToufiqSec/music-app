@@ -105,23 +105,50 @@ class SupabaseService {
 
   static Stream<AuthState> get authStateChanges => client.auth.onAuthStateChange;
 
+  /// Refresh window in seconds before JWT expiry so cloud calls never race expiry.
+  static const int sessionRefreshBufferSeconds = 60;
+
+  /// Last sanitized bridge error (never contains tokens or secrets).
+  static String? lastAuthBridgeError;
+
+  /// True when [session] is missing, expired, or within 60s of expiry.
+  static bool isSessionExpiringSoon(Session? session) {
+    if (session == null) return true;
+    final expiresAt = session.expiresAt;
+    if (expiresAt == null) return session.isExpired;
+    final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    return (expiresAt - nowSeconds) <= sessionRefreshBufferSeconds;
+  }
+
+  static String _sanitizeAuthError(Object e) {
+    if (e is AuthException) {
+      final msg = e.message.replaceAll(RegExp(r'[A-Za-z0-9-_]{20,}'), '<redacted>');
+      return e.statusCode != null ? 'Auth ${e.statusCode}: $msg' : msg;
+    }
+    return e.runtimeType.toString();
+  }
+
   /// Bridges a Firebase Google Sign-In session into Supabase using the Google OIDC ID token
   /// so Supabase RLS-protected tables and Listen Together rooms share an authenticated user.
   static Future<bool> syncFirebaseSession({
     String? googleIdToken,
     String? googleAccessToken,
   }) async {
+    lastAuthBridgeError = null;
     try {
       final current = client.auth.currentSession;
+      if (current != null && !isSessionExpiringSoon(current)) {
+        return true;
+      }
       if (current != null) {
-        if (!current.isExpired) return true;
-        AppLogger.info('Supabase', 'Session expired; refreshing before Firebase bridge.');
+        AppLogger.info('Supabase', 'Session expired or expiring within 60s; refreshing.');
         try {
           final refreshed = await client.auth.refreshSession();
-          if (refreshed.session != null && !refreshed.session!.isExpired) {
+          if (refreshed.session != null && !isSessionExpiringSoon(refreshed.session)) {
             return true;
           }
         } catch (e) {
+          lastAuthBridgeError = _sanitizeAuthError(e);
           AppLogger.warn('Supabase', 'Session refresh failed; attempting ID token bridge', e);
         }
       }
@@ -132,15 +159,21 @@ class SupabaseService {
           accessToken: googleAccessToken,
         );
         if (res.session != null) {
+          lastAuthBridgeError = null;
           AppLogger.info('Supabase', 'Bridged Google ID token into Supabase session.');
           await syncDownAllUserData();
           return true;
         }
+        lastAuthBridgeError = 'Supabase returned no session for Google ID token.';
+      } else {
+        lastAuthBridgeError ??= 'No Google ID token available to bridge session.';
       }
     } catch (e) {
-      AppLogger.warn('Supabase', 'Firebase-to-Supabase session bridge failed', e);
+      lastAuthBridgeError = _sanitizeAuthError(e);
+      AppLogger.warn('Supabase', 'Firebase-to-Supabase session bridge failed', lastAuthBridgeError);
     }
-    return client.auth.currentSession != null && !client.auth.currentSession!.isExpired;
+    final active = client.auth.currentSession;
+    return active != null && !isSessionExpiringSoon(active);
   }
 
   /// Bridges or signs into a matching Supabase session for Email users so cloud sync
@@ -149,39 +182,48 @@ class SupabaseService {
     required String email,
     required String password,
   }) async {
+    lastAuthBridgeError = null;
     try {
       final current = client.auth.currentSession;
+      if (current != null && !isSessionExpiringSoon(current)) {
+        return true;
+      }
       if (current != null) {
-        if (!current.isExpired) return true;
         try {
           final refreshed = await client.auth.refreshSession();
-          if (refreshed.session != null && !refreshed.session!.isExpired) {
+          if (refreshed.session != null && !isSessionExpiringSoon(refreshed.session)) {
             return true;
           }
         } catch (e) {
+          lastAuthBridgeError = _sanitizeAuthError(e);
           AppLogger.warn('Supabase', 'Email session refresh failed; re-signing in', e);
         }
       }
       try {
         final res = await client.auth.signInWithPassword(email: email, password: password);
         if (res.session != null) {
+          lastAuthBridgeError = null;
           AppLogger.info('Supabase', 'Logged into Supabase session with email.');
           await syncDownAllUserData();
           return true;
         }
-      } catch (_) {
+      } catch (e) {
         // If user doesn't exist on Supabase, attempt sign up with same credentials
         final signUpRes = await client.auth.signUp(email: email, password: password);
         if (signUpRes.session != null) {
+          lastAuthBridgeError = null;
           AppLogger.info('Supabase', 'Created matching Supabase session for email user.');
           await syncDownAllUserData();
           return true;
         }
+        lastAuthBridgeError = 'Email confirmation may be required before cloud sync activates (${_sanitizeAuthError(e)}).';
       }
     } catch (e) {
-      AppLogger.warn('Supabase', 'Email sync session bridge skipped', e);
+      lastAuthBridgeError = _sanitizeAuthError(e);
+      AppLogger.warn('Supabase', 'Email sync session bridge skipped', lastAuthBridgeError);
     }
-    return client.auth.currentSession != null && !client.auth.currentSession!.isExpired;
+    final active = client.auth.currentSession;
+    return active != null && !isSessionExpiringSoon(active);
   }
 
   /// Initializes Supabase in main.dart (PKCE flow is enabled by default in supabase_flutter 2.x)

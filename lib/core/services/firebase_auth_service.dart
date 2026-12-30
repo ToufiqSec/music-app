@@ -101,6 +101,25 @@ class FirebaseAuthService {
     await _auth.sendPasswordResetEmail(email: trimmedEmail);
   }
 
+  /// Silently refreshes Google OAuth tokens for an already signed-in Google user
+  /// after an app restart (when in-memory tokens are null). Never logs tokens.
+  static Future<bool> refreshGoogleTokensSilently() async {
+    try {
+      final account = _googleSignIn.currentUser ?? await _googleSignIn.signInSilently();
+      if (account == null) return false;
+      final auth = await account.authentication;
+      if (auth.idToken != null && auth.idToken!.isNotEmpty) {
+        lastGoogleIdToken = auth.idToken;
+        lastGoogleAccessToken = auth.accessToken;
+        return true;
+      }
+      return false;
+    } catch (e) {
+      debugPrint('[FirebaseAuthService] Silent Google token refresh failed: $e');
+      return false;
+    }
+  }
+
   /// Sign Out from both Firebase and GoogleSignIn
   static Future<void> signOut() async {
     lastGoogleIdToken = null;

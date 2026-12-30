@@ -33,8 +33,8 @@ class RoomService {
     var session = _client.auth.currentSession;
     var user = _client.auth.currentUser;
 
-    if (session != null && session.isExpired) {
-      AppLogger.info('RoomService', 'Session expired before $action; attempting refresh.');
+    if (session != null && SupabaseService.isSessionExpiringSoon(session)) {
+      AppLogger.info('RoomService', 'Session expired or within 60s of expiry before $action; attempting refresh.');
       try {
         final refreshed = await _client.auth.refreshSession();
         session = refreshed.session;
@@ -46,7 +46,9 @@ class RoomService {
 
     AppLogger.info(
       'RoomService',
-      'Auth state for $action | hasSession=${session != null} hasUser=${user != null}',
+      'Auth state for $action | hasSession=${session != null} '
+          'expiringSoon=${SupabaseService.isSessionExpiringSoon(session)} '
+          'hasUser=${user != null}',
     );
 
     if (user == null) {

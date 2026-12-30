@@ -81,16 +81,10 @@ class AuthProvider extends ChangeNotifier {
 
         // Sync with cloud database if available and surface bridge errors for diagnostics
         try {
-          if (!SupabaseService.isAuthenticated && FirebaseAuthService.lastGoogleIdToken != null) {
-            final bridged = await SupabaseService.syncFirebaseSession(
-              googleIdToken: FirebaseAuthService.lastGoogleIdToken,
-              googleAccessToken: FirebaseAuthService.lastGoogleAccessToken,
-            );
-            _cloudSyncWarning = bridged
-                ? null
-                : 'Signed in locally. Cloud sync session could not be established.';
-          }
-          if (SupabaseService.isAuthenticated) {
+          final session = SupabaseService.client.auth.currentSession;
+          if (SupabaseService.isSessionExpiringSoon(session)) {
+            await ensureCloudSession();
+          } else {
             await SupabaseService.syncDownAllUserData();
             _cloudSyncWarning = null;
           }
@@ -219,8 +213,58 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  /// Whether Supabase cloud sync / Listen Together has an active authenticated session.
-  bool get isCloudSessionSynced => SupabaseService.isAuthenticated;
+  /// Whether Supabase cloud sync / Listen Together has an active, non-expired session.
+  bool get isCloudSessionSynced {
+    final session = SupabaseService.client.auth.currentSession;
+    return SupabaseService.currentUser != null &&
+        !SupabaseService.isSessionExpiringSoon(session);
+  }
+
+  /// Single source of truth for cloud-backed features (e.g. Listen Together).
+  /// Checks 60s expiry buffer, refreshes existing session, and silently refreshes
+  /// Google ID tokens after app restarts before giving up. Never logs tokens.
+  Future<bool> ensureCloudSession() async {
+    final current = SupabaseService.client.auth.currentSession;
+    if (SupabaseService.currentUser != null &&
+        !SupabaseService.isSessionExpiringSoon(current)) {
+      _cloudSyncWarning = null;
+      return true;
+    }
+
+    // 1. Try refreshing existing Supabase session (or bridging in-memory Google token)
+    var bridged = await SupabaseService.syncFirebaseSession(
+      googleIdToken: FirebaseAuthService.lastGoogleIdToken,
+      googleAccessToken: FirebaseAuthService.lastGoogleAccessToken,
+    );
+    if (bridged) {
+      _cloudSyncWarning = null;
+      notifyListeners();
+      return true;
+    }
+
+    // 2. If signed in via Firebase Google and in-memory token was lost on restart,
+    //    try silent Google Play Services re-auth to mint a fresh ID token.
+    if (FirebaseAuthService.isAuthenticated) {
+      final refreshedGoogle = await FirebaseAuthService.refreshGoogleTokensSilently();
+      if (refreshedGoogle && FirebaseAuthService.lastGoogleIdToken != null) {
+        bridged = await SupabaseService.syncFirebaseSession(
+          googleIdToken: FirebaseAuthService.lastGoogleIdToken,
+          googleAccessToken: FirebaseAuthService.lastGoogleAccessToken,
+        );
+        if (bridged) {
+          _cloudSyncWarning = null;
+          notifyListeners();
+          return true;
+        }
+      }
+    }
+
+    _cloudSyncWarning = SupabaseService.lastAuthBridgeError != null
+        ? 'Cloud session unavailable (${SupabaseService.lastAuthBridgeError}). Please sign in again.'
+        : 'Cloud session expired. Please sign in again to continue.';
+    notifyListeners();
+    return false;
+  }
 
   /// Native 1-Tap Google Sign-In via Firebase Auth (Google Play Services)
   Future<bool> signInWithGoogle() async {
@@ -229,10 +273,13 @@ class AuthProvider extends ChangeNotifier {
     try {
       final cred = await FirebaseAuthService.signInWithGoogle();
       if (cred != null && cred.user != null) {
-        await SupabaseService.syncFirebaseSession(
+        final bridged = await SupabaseService.syncFirebaseSession(
           googleIdToken: FirebaseAuthService.lastGoogleIdToken,
           googleAccessToken: FirebaseAuthService.lastGoogleAccessToken,
         );
+        _cloudSyncWarning = bridged
+            ? null
+            : 'Signed in locally, but cloud sync failed (${SupabaseService.lastAuthBridgeError ?? "check Supabase Google provider"}).';
         await _loadProfileAndSettings();
         _setLoading(false);
         return true;

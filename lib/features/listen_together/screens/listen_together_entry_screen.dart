@@ -72,7 +72,7 @@ class _ListenTogetherEntryScreenState extends State<ListenTogetherEntryScreen> {
       'ListenTogether',
       'Auth check before $actionLabel | firebaseSignedIn=${auth.isAuthenticated} '
           'supabaseSignedIn=${SupabaseService.isAuthenticated} '
-          'sessionExpired=${initialSession?.isExpired ?? true} '
+          'sessionExpiringSoon=${SupabaseService.isSessionExpiringSoon(initialSession)} '
           'hasGoogleIdToken=${FirebaseAuthService.lastGoogleIdToken != null}',
     );
 
@@ -81,23 +81,18 @@ class _ListenTogetherEntryScreenState extends State<ListenTogetherEntryScreen> {
       return false;
     }
 
-    if (initialSession == null || initialSession.isExpired) {
-      await SupabaseService.syncFirebaseSession(
-        googleIdToken: FirebaseAuthService.lastGoogleIdToken,
-        googleAccessToken: FirebaseAuthService.lastGoogleAccessToken,
-      );
-    }
-
-    final refreshedSession = SupabaseService.client.auth.currentSession;
-    if (refreshedSession == null || refreshedSession.isExpired || SupabaseService.currentUser == null) {
+    final cloudReady = await auth.ensureCloudSession();
+    if (!cloudReady) {
       if (!mounted) return false;
+      final reason = auth.cloudSyncWarning ??
+          'Cloud session expired. Please sign in again to continue.';
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: const Text(
-              'Cloud session expired. Please sign in again to continue.',
-              style: TextStyle(color: Colors.white),
+            content: Text(
+              reason,
+              style: const TextStyle(color: Colors.white),
             ),
             backgroundColor: AppColors.surface2,
             behavior: SnackBarBehavior.floating,
