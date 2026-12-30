@@ -76,6 +76,29 @@ void main() {
       );
     });
 
+    test('formats Unacceptable audience and nonce errors cleanly without leaking tokens', () {
+      final audHint = RoomAuthGuard.formatBridgeErrorHint(
+        'invalid request: Unacceptable audience in id_token: [286608319896-secretlongidvalue123456.apps.googleusercontent.com]',
+        statusCode: 400,
+      );
+      expect(audHint, contains('Auth 400'));
+      expect(audHint, contains('Authorized Client IDs'));
+      expect(audHint, isNot(contains('secretlongidvalue123456')));
+
+      final nonceHint = RoomAuthGuard.formatBridgeErrorHint(
+        'Passed nonce and nonce in id_token should either both exist or not',
+        statusCode: 400,
+      );
+      expect(nonceHint, contains('Skip nonce checks'));
+
+      final generic = RoomAuthGuard.formatBridgeErrorHint(
+        'Bad token abcdefghijklmnopqrstuvwxyz123456',
+        statusCode: 401,
+      );
+      expect(generic, contains('<redacted>'));
+      expect(generic, isNot(contains('abcdefghijklmnopqrstuvwxyz123456')));
+    });
+
     test('buildLabel includes build prefix and short sha', () {
       expect(RoomAuthGuard.buildLabel, startsWith('Build #'));
       expect(RoomAuthGuard.shortBuildSha.length, lessThanOrEqualTo(7));

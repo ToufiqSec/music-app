@@ -80,7 +80,8 @@ class RoomService {
     } catch (e) {
       AppLogger.warn('LT', 'create_room RPC error; trying table fallback', e);
       final msg = RoomAuthGuard.formatRoomBackendError(e);
-      if (msg.contains(RoomAuthGuard.codeBackendMissing)) {
+      if (msg.contains(RoomAuthGuard.codeBackendMissing) ||
+          msg.toLowerCase().contains('authentication required')) {
         throw Exception(msg);
       }
       // Fallback: direct table insert if RPC is missing
@@ -164,7 +165,7 @@ class RoomService {
   }
 
   Future<RoomModel> _joinRoomFallback(String code, String displayName, String? avatarUrl) async {
-    final user = _client.auth.currentUser!;
+    final user = await _requireAuthenticatedUser('join a room');
     final roomData = await _client
         .from('rooms')
         .select()
@@ -329,7 +330,7 @@ class RoomService {
       });
     } catch (e) {
       debugPrint('[RoomService] add_to_room_queue RPC failed, using table insert: $e');
-      final user = _client.auth.currentUser!;
+      final user = await _requireAuthenticatedUser('add songs to the queue');
       final queueItems = await fetchQueue(roomId);
       final nextPos = queueItems.isEmpty ? 0 : queueItems.map((q) => q.position).reduce((a, b) => a > b ? a : b) + 1;
 
@@ -347,8 +348,8 @@ class RoomService {
   /// Bulk Queue Management for Playlists (Issue 4.1)
   Future<void> addBatchToQueue(String roomId, List<YoutubeTrack> tracks, String addedByName) async {
     if (tracks.isEmpty) return;
-    final user = _client.auth.currentUser;
-    final userId = user?.id ?? 'anonymous';
+    final user = await _requireAuthenticatedUser('add songs to the queue');
+    final userId = user.id;
     try {
       final queueItems = await fetchQueue(roomId);
       int nextPos = queueItems.isEmpty ? 0 : queueItems.map((q) => q.position).reduce((a, b) => a > b ? a : b) + 1;

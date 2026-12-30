@@ -89,6 +89,21 @@ class RoomAuthGuard {
     );
   }
 
+  /// Converts raw Supabase Auth bridge errors into safe, actionable hints
+  /// without ever exposing JWTs, tokens, or raw client identifiers.
+  static String formatBridgeErrorHint(String rawMessage, {Object? statusCode}) {
+    final lower = rawMessage.toLowerCase();
+    final prefix = statusCode != null ? 'Auth $statusCode: ' : '';
+    if (lower.contains('unacceptable audience')) {
+      return '${prefix}Google Web Client ID is missing from Supabase Authorized Client IDs.';
+    }
+    if (lower.contains('nonce')) {
+      return '${prefix}Enable "Skip nonce checks" in Supabase Google provider settings.';
+    }
+    final redacted = rawMessage.replaceAll(RegExp(r'[A-Za-z0-9-_]{20,}'), '<redacted>');
+    return '$prefix$redacted';
+  }
+
   /// Detects missing Supabase Listen Together tables/RPCs (PGRST202 / PGRST205).
   static String formatRoomBackendError(Object error) {
     final text = error.toString();

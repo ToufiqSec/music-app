@@ -5,6 +5,7 @@ import '../../features/music/models/music_models.dart';
 import 'track_metadata_store.dart';
 import '../utils/app_logger.dart';
 import '../utils/log_sanitizer.dart';
+import '../../features/listen_together/services/room_auth_guard.dart';
 
 class UserProfileData {
   final String id;
@@ -122,8 +123,10 @@ class SupabaseService {
 
   static String _sanitizeAuthError(Object e) {
     if (e is AuthException) {
-      final msg = e.message.replaceAll(RegExp(r'[A-Za-z0-9-_]{20,}'), '<redacted>');
-      return e.statusCode != null ? 'Auth ${e.statusCode}: $msg' : msg;
+      return RoomAuthGuard.formatBridgeErrorHint(
+        e.message,
+        statusCode: e.statusCode,
+      );
     }
     return e.runtimeType.toString();
   }
