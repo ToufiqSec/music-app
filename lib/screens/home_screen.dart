@@ -14,7 +14,7 @@ import '../theme/app_motion.dart';
 import '../widgets/mini_player.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/content_card.dart';
-import '../widgets/featured_banner.dart';
+import '../features/home/hero_carousel/featured_hero_carousel.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/twilight_scene_background.dart';
 import '../widgets/generated_cover_art.dart';
@@ -791,34 +791,20 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
 
           const SizedBox(height: 20),
 
-          // 2. Panoramic Hero Artist / Featured Music Banner & Sections according to Filter
+          // 2. Swipeable Featured Hero Carousel & Sections according to Filter
           if (_activeFilter == 'All') ...[
             Builder(
               builder: (context) {
                 final heroSource = _carousel2Tracks.isNotEmpty
                     ? _carousel2Tracks
                     : CuratedTracks.trendingTracks;
-                // Prefer a square high-res album cover over 4:3 letterboxed YouTube video frames for the panoramic banner
-                final heroTrack = heroSource.firstWhere(
-                  (t) => t.thumbnailUrl.contains('saavncdn.com'),
-                  orElse: () => heroSource.first,
-                );
-                final heroArt = ArtworkResolver.resolveTrackArtwork(heroTrack);
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                  child: FeaturedBanner(
-                    trackId: heroTrack.id,
-                    title: _cleanTrackTitle(heroTrack.title),
-                    metaText: '${heroTrack.artist} • Trending Now',
-                    actionLabel: 'Play',
-                    imageUrl: heroArt.isNotEmpty
-                        ? heroArt
-                        : 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&q=80',
-                    onActionTap: () {
-                      HapticFeedback.lightImpact();
-                      audioProvider.playTrack(heroTrack, heroSource);
-                    },
-                  ),
+                return FeaturedHeroCarousel(
+                  key: const ValueKey('hero_carousel_All'),
+                  items: heroSource,
+                  isLoading: false,
+                  onPlayTrack: (track, queue) {
+                    audioProvider.playTrack(track, queue);
+                  },
                 );
               },
             ),
@@ -835,66 +821,22 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             _buildRecentlyPlayedList(audioProvider),
             const SizedBox(height: 24),
           ] else if (_activeFilter == 'Sunday Suspense') ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: FeaturedBanner(
-                trackId: CuratedTracks.featuredPodcasts.isNotEmpty
-                    ? CuratedTracks.featuredPodcasts.first.id
-                    : 'sunday_suspense_hero',
-                title: CuratedTracks.featuredPodcasts.isNotEmpty
-                    ? CuratedTracks.featuredPodcasts.first.title
-                    : 'Sunday Suspense',
-                metaText: CuratedTracks.featuredPodcasts.isNotEmpty
-                    ? CuratedTracks.featuredPodcasts.first.artist
-                    : 'Mirchi Bangla • Audio Thrillers & Mystery',
-                actionLabel: 'Play All',
-                imageUrl: CuratedTracks.featuredPodcasts.isNotEmpty &&
-                        CuratedTracks.featuredPodcasts.first.thumbnailUrl.isNotEmpty
-                    ? ArtworkResolver.resolveTrackArtwork(CuratedTracks.featuredPodcasts.first)
-                    : 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=800&q=80',
-                onActionTap: () {
-                  HapticFeedback.lightImpact();
-                  final tracks = CuratedTracks.featuredPodcasts;
-                  if (tracks.isNotEmpty) {
-                    audioProvider.playTrack(tracks.first, tracks);
-                  }
-                },
-              ),
+            FeaturedHeroCarousel(
+              key: const ValueKey('hero_carousel_Sunday_Suspense'),
+              items: CuratedTracks.featuredPodcasts,
+              isLoading: false,
+              onPlayTrack: (track, queue) {
+                audioProvider.playTrack(track, queue);
+              },
             ),
             const SizedBox(height: 20),
           ] else ...[
-            Builder(
-              builder: (context) {
-                final filterTracks = _carousel1Tracks;
-                final leadTrack = filterTracks.isNotEmpty
-                    ? filterTracks.firstWhere(
-                        (t) => t.thumbnailUrl.contains('saavncdn.com'),
-                        orElse: () => filterTracks.first,
-                      )
-                    : null;
-                final leadArt = leadTrack != null
-                    ? ArtworkResolver.resolveTrackArtwork(leadTrack)
-                    : '';
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                  child: FeaturedBanner(
-                    trackId: leadTrack?.id ?? 'filter_$_activeFilter',
-                    title: leadTrack != null
-                        ? _cleanTrackTitle(leadTrack.title)
-                        : '$_activeFilter Mixes',
-                    metaText: leadTrack != null
-                        ? '${leadTrack.artist} • $_activeFilter Mix'
-                        : 'Loading curated $_activeFilter picks...',
-                    actionLabel: 'Play All',
-                    imageUrl: leadArt.isNotEmpty ? leadArt : null,
-                    onActionTap: () {
-                      HapticFeedback.lightImpact();
-                      if (filterTracks.isNotEmpty) {
-                        audioProvider.playTrack(leadTrack ?? filterTracks.first, filterTracks);
-                      }
-                    },
-                  ),
-                );
+            FeaturedHeroCarousel(
+              key: ValueKey('hero_carousel_$_activeFilter'),
+              items: _carousel1Tracks,
+              isLoading: _isLoadingContent,
+              onPlayTrack: (track, queue) {
+                audioProvider.playTrack(track, queue);
               },
             ),
             const SizedBox(height: 20),
