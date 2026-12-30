@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart' as fb;
 import '../core/services/firebase_auth_service.dart';
 import '../core/services/supabase_service.dart';
 import '../core/utils/app_logger.dart';
+import '../features/listen_together/services/room_auth_guard.dart';
 
 class AuthProvider extends ChangeNotifier {
   UserProfileData? _profile;
@@ -259,9 +260,17 @@ class AuthProvider extends ChangeNotifier {
       }
     }
 
-    _cloudSyncWarning = SupabaseService.lastAuthBridgeError != null
-        ? 'Cloud session unavailable (${SupabaseService.lastAuthBridgeError}). Please sign in again.'
-        : 'Cloud session expired. Please sign in again to continue.';
+    final decision = RoomAuthGuard.evaluate(
+      firebaseSignedIn: FirebaseAuthService.isAuthenticated,
+      hasSupabaseSession: SupabaseService.client.auth.currentSession != null,
+      hasSupabaseUser: SupabaseService.currentUser != null,
+      isSupabaseSessionExpiringSoon: SupabaseService.isSessionExpiringSoon(
+        SupabaseService.client.auth.currentSession,
+      ),
+      bridgeError: SupabaseService.lastAuthBridgeError,
+    );
+    _cloudSyncWarning = decision.message;
+    AppLogger.warn('LT', 'ensureCloudSession failed | code=${decision.code}');
     notifyListeners();
     return false;
   }

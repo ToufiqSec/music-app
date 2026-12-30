@@ -9,6 +9,7 @@ import '../../../core/services/supabase_service.dart';
 import '../../../core/utils/app_logger.dart';
 import '../../../screens/login_screen.dart';
 import '../providers/room_provider.dart';
+import '../services/room_auth_guard.dart';
 import 'join_room_screen.dart';
 import 'room_screen.dart';
 
@@ -30,15 +31,20 @@ class _ListenTogetherEntryScreenState extends State<ListenTogetherEntryScreen> {
     });
   }
 
-  Future<void> _promptSignIn(String actionLabel) async {
+  Future<void> _promptSignIn(String actionLabel, {String? message, String? code}) async {
+    final displayMessage = message ??
+        'Please sign in to $actionLabel in Listen Together (${RoomAuthGuard.codeSignedOut}).';
     final shouldSignIn = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface1,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.lg)),
-        title: Text('Sign in required', style: AppTextStyles.h3),
+        title: Text(
+          code != null ? 'Sign in required ($code)' : 'Sign in required',
+          style: AppTextStyles.h3,
+        ),
         content: Text(
-          'Please sign in to $actionLabel in Listen Together.',
+          displayMessage,
           style: const TextStyle(color: AppColors.textSecondary, fontSize: 13.5, height: 1.4),
         ),
         actions: [
@@ -69,46 +75,41 @@ class _ListenTogetherEntryScreenState extends State<ListenTogetherEntryScreen> {
     final auth = context.read<AuthProvider>();
     final initialSession = SupabaseService.client.auth.currentSession;
     AppLogger.info(
-      'ListenTogether',
-      'Auth check before $actionLabel | firebaseSignedIn=${auth.isAuthenticated} '
-          'supabaseSignedIn=${SupabaseService.isAuthenticated} '
-          'sessionExpiringSoon=${SupabaseService.isSessionExpiringSoon(initialSession)} '
+      'LT',
+      'Tap $actionLabel | build=${RoomAuthGuard.buildLabel} '
+          'firebaseSignedIn=${auth.isAuthenticated} '
+          'hasSupaSession=${initialSession != null} '
+          'hasSupaUser=${SupabaseService.currentUser != null} '
+          'expiringSoon=${SupabaseService.isSessionExpiringSoon(initialSession)} '
           'hasGoogleIdToken=${FirebaseAuthService.lastGoogleIdToken != null}',
     );
 
     if (!auth.isAuthenticated && initialSession == null) {
-      await _promptSignIn(actionLabel);
+      final decision = RoomAuthGuard.evaluate(
+        firebaseSignedIn: false,
+        hasSupabaseSession: false,
+        hasSupabaseUser: false,
+        isSupabaseSessionExpiringSoon: true,
+        actionLabel: actionLabel,
+      );
+      await _promptSignIn(actionLabel, message: decision.message, code: decision.code);
       return false;
     }
 
     final cloudReady = await auth.ensureCloudSession();
     if (!cloudReady) {
+      final postSession = SupabaseService.client.auth.currentSession;
+      final decision = RoomAuthGuard.evaluate(
+        firebaseSignedIn: auth.isAuthenticated,
+        hasSupabaseSession: postSession != null,
+        hasSupabaseUser: SupabaseService.currentUser != null,
+        isSupabaseSessionExpiringSoon: SupabaseService.isSessionExpiringSoon(postSession),
+        bridgeError: SupabaseService.lastAuthBridgeError,
+        actionLabel: actionLabel,
+      );
+      AppLogger.warn('LT', 'Auth gate blocked $actionLabel | code=${decision.code}');
       if (!mounted) return false;
-      final reason = auth.cloudSyncWarning ??
-          'Cloud session expired. Please sign in again to continue.';
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              reason,
-              style: const TextStyle(color: Colors.white),
-            ),
-            backgroundColor: AppColors.surface2,
-            behavior: SnackBarBehavior.floating,
-            action: SnackBarAction(
-              label: 'Sign In',
-              textColor: AppColors.primarySoft,
-              onPressed: () {
-                if (mounted) {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const LoginScreen()),
-                  );
-                }
-              },
-            ),
-          ),
-        );
+      await _promptSignIn(actionLabel, message: decision.message, code: decision.code);
       return false;
     }
 
@@ -401,6 +402,17 @@ class _ListenTogetherEntryScreenState extends State<ListenTogetherEntryScreen> {
                       MaterialPageRoute(builder: (_) => const JoinRoomScreen()),
                     );
                   },
+                ),
+              ),
+              const SizedBox(height: 18),
+              // Visible build badge so testers can verify which build is running on device
+              Text(
+                RoomAuthGuard.buildLabel,
+                key: const ValueKey('lt_build_badge'),
+                style: const TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 11,
+                  letterSpacing: 0.4,
                 ),
               ),
             ],

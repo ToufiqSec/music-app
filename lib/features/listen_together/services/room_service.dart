@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../music/models/music_models.dart';
 import '../models/room_models.dart';
+import 'room_auth_guard.dart';
 import '../../../core/services/supabase_service.dart';
 import '../../../core/utils/app_logger.dart';
 
@@ -77,7 +78,11 @@ class RoomService {
       }
       throw Exception('Unexpected create_room response: $res');
     } catch (e) {
-      AppLogger.warn('RoomService', 'create_room RPC error; trying table fallback', e);
+      AppLogger.warn('LT', 'create_room RPC error; trying table fallback', e);
+      final msg = RoomAuthGuard.formatRoomBackendError(e);
+      if (msg.contains(RoomAuthGuard.codeBackendMissing)) {
+        throw Exception(msg);
+      }
       // Fallback: direct table insert if RPC is missing
       return _createRoomFallback(user: user, displayName: displayName, avatarUrl: avatarUrl);
     }
