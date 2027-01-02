@@ -164,17 +164,23 @@ class _FeaturedHeroCarouselState extends State<FeaturedHeroCarousel> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final maxWidth = constraints.maxWidth.isFinite
+        final rawWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.of(context).size.width;
+        final maxWidth = rawWidth.clamp(0.0, 760.0);
         final cardHeight = FeaturedHeroCarousel.computeCardHeight(maxWidth);
 
         if (_displayItems.isEmpty) {
           if (widget.isLoading) {
-            return _HeroCarouselLoadingSkeleton(
-              key: const ValueKey('hero_carousel_loading'),
-              height: cardHeight,
-              width: maxWidth,
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: _HeroCarouselLoadingSkeleton(
+                  key: const ValueKey('hero_carousel_loading'),
+                  height: cardHeight,
+                  width: maxWidth,
+                ),
+              ),
             );
           }
           return const SizedBox.shrink(key: ValueKey('hero_carousel_empty'));
@@ -183,115 +189,125 @@ class _FeaturedHeroCarouselState extends State<FeaturedHeroCarousel> {
         // Single-item case (no welcome slide): render cleanly centered
         if (_slideCount == 1) {
           final track = _displayItems.first;
-          return Column(
-            key: const ValueKey('hero_carousel_single'),
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: HeroCarouselCard(
-                  key: ValueKey('hero_card_${track.id}'),
-                  trackId: track.id,
-                  title: track.title,
-                  artist: track.artist,
-                  imageUrl: track.thumbnailUrl,
-                  height: cardHeight,
-                  onPlay: () => _handlePlay(track),
-                ),
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: Column(
+                key: const ValueKey('hero_carousel_single'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    child: HeroCarouselCard(
+                      key: ValueKey('hero_card_${track.id}'),
+                      trackId: track.id,
+                      title: track.title,
+                      artist: track.artist,
+                      imageUrl: track.thumbnailUrl,
+                      height: cardHeight,
+                      onPlay: () => _handlePlay(track),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           );
         }
 
-        return Column(
-          key: const ValueKey('hero_carousel_multi'),
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: cardHeight,
-              child: NotificationListener<ScrollStartNotification>(
-                onNotification: (notification) {
-                  // Only pause on genuine user drag, never on programmatic animateToPage.
-                  if (notification.dragDetails != null) {
-                    _pauseAutoPlay();
-                  }
-                  return false;
-                },
-                child: PageView.builder(
-                  controller: _pageController,
-                  physics: const PageScrollPhysics(),
-                  itemCount: _slideCount,
-                  onPageChanged: (index) {
-                    if (_currentPageNotifier.value != index) {
-                      _currentPageNotifier.value = index;
-                    }
-                  },
-                  itemBuilder: (context, index) {
-                    final isWelcome = _hasWelcomeSlide && index == 0;
-                    final track = isWelcome
-                        ? _displayItems.first
-                        : _displayItems[_hasWelcomeSlide ? index - 1 : index];
-
-                    final Widget cardWidget = isWelcome
-                        ? SwarvaWelcomeHeroCard(
-                            assetPath: widget.welcomeBannerAsset!,
-                            height: cardHeight,
-                            onPlay: () => _handlePlay(track),
-                          )
-                        : HeroCarouselCard(
-                            key: ValueKey('hero_card_${track.id}'),
-                            trackId: track.id,
-                            title: track.title,
-                            artist: track.artist,
-                            imageUrl: track.thumbnailUrl,
-                            height: cardHeight,
-                            onPlay: () => _handlePlay(track),
-                          );
-
-                    return AnimatedBuilder(
-                      animation: _pageController,
-                      builder: (context, child) {
-                        double page = _currentPageNotifier.value.toDouble();
-                        if (_pageController.position.haveDimensions) {
-                          page = _pageController.page ?? page;
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Column(
+              key: const ValueKey('hero_carousel_multi'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: cardHeight + 10,
+                  child: NotificationListener<ScrollStartNotification>(
+                    onNotification: (notification) {
+                      // Only pause on genuine user drag, never on programmatic animateToPage.
+                      if (notification.dragDetails != null) {
+                        _pauseAutoPlay();
+                      }
+                      return false;
+                    },
+                    child: PageView.builder(
+                      controller: _pageController,
+                      physics: const PageScrollPhysics(),
+                      itemCount: _slideCount,
+                      onPageChanged: (index) {
+                        if (_currentPageNotifier.value != index) {
+                          _currentPageNotifier.value = index;
                         }
-                        final distance = (page - index).abs().clamp(0.0, 1.0);
-                        final scale = 1.0 - (distance * 0.08);
-                        final opacity = 1.0 - (distance * 0.28);
+                      },
+                      itemBuilder: (context, index) {
+                        final isWelcome = _hasWelcomeSlide && index == 0;
+                        final track = isWelcome
+                            ? _displayItems.first
+                            : _displayItems[_hasWelcomeSlide ? index - 1 : index];
 
-                        return Transform.scale(
-                          scale: scale,
-                          child: Opacity(
-                            opacity: opacity,
-                            child: child,
+                        final Widget cardWidget = isWelcome
+                            ? SwarvaWelcomeHeroCard(
+                                assetPath: widget.welcomeBannerAsset!,
+                                height: cardHeight,
+                                onPlay: () => _handlePlay(track),
+                              )
+                            : HeroCarouselCard(
+                                key: ValueKey('hero_card_${track.id}'),
+                                trackId: track.id,
+                                title: track.title,
+                                artist: track.artist,
+                                imageUrl: track.thumbnailUrl,
+                                height: cardHeight,
+                                onPlay: () => _handlePlay(track),
+                              );
+
+                        return AnimatedBuilder(
+                          animation: _pageController,
+                          builder: (context, child) {
+                            double page = _currentPageNotifier.value.toDouble();
+                            if (_pageController.position.haveDimensions) {
+                              page = _pageController.page ?? page;
+                            }
+                            final distance = (page - index).abs().clamp(0.0, 1.0);
+                            final scale = 1.0 - (distance * 0.08);
+                            final opacity = 1.0 - (distance * 0.28);
+
+                            return Transform.scale(
+                              scale: scale,
+                              child: Opacity(
+                                opacity: opacity,
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                            child: cardWidget,
                           ),
                         );
                       },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: cardWidget,
-                      ),
-                    );
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _HeroPageIndicator(
+                  count: _slideCount,
+                  currentPageNotifier: _currentPageNotifier,
+                  onDotTap: (index) {
+                    _pauseAutoPlay();
+                    if (_pageController.hasClients) {
+                      _pageController.animateToPage(
+                        index,
+                        duration: AppMotion.durationMedium,
+                        curve: AppMotion.curveStandard,
+                      );
+                    }
                   },
                 ),
-              ),
+              ],
             ),
-            const SizedBox(height: 12),
-            _HeroPageIndicator(
-              count: _slideCount,
-              currentPageNotifier: _currentPageNotifier,
-              onDotTap: (index) {
-                _pauseAutoPlay();
-                if (_pageController.hasClients) {
-                  _pageController.animateToPage(
-                    index,
-                    duration: AppMotion.durationMedium,
-                    curve: AppMotion.curveStandard,
-                  );
-                }
-              },
-            ),
-          ],
+          ),
         );
       },
     );

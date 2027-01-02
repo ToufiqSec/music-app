@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../../core/services/artwork_resolver.dart';
@@ -74,39 +75,74 @@ class HeroCarouselCard extends StatelessWidget {
                     title: displayTitle,
                   ),
 
-                  // Crisp sky-tinted dark gradient overlay for strong text contrast over any artwork
+                  // Refined bottom scrim gradient so title & artist stay crisp over busy covers
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Color(0x120B0F17),
-                          Color(0x660B0F17),
-                          Color(0xEB0B0F17),
+                          Color(0x180B0F17),
+                          Color(0x0A0B0F17),
+                          Color(0x8A0B0F17),
+                          Color(0xF00B0F17),
                         ],
-                        stops: [0.0, 0.48, 1.0],
+                        stops: [0.0, 0.34, 0.66, 1.0],
                       ),
                     ),
                   ),
 
-                  // Subtle featured badge pill (top-left)
+                  // Refined translucent glass FEATURED pill inset safely inside upper-left corner
                   Positioned(
                     top: 12,
-                    left: 14,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.90),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: const Text(
-                        'FEATURED',
-                        style: TextStyle(
-                          color: AppColors.swarvaSkyDeep,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.1,
+                    left: 12,
+                    child: ClipRRect(
+                      key: const ValueKey('hero_featured_badge'),
+                      borderRadius: BorderRadius.circular(999),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: const Color(0x990B0F17),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.24),
+                              width: 0.9,
+                            ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x33000000),
+                                blurRadius: 8,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: const BoxDecoration(
+                                  color: AppColors.swarvaSkyLight,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              const Text(
+                                'FEATURED',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.9,
+                                  height: 1.0,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -332,10 +368,13 @@ class _HeroPlayButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                Icons.play_arrow_rounded,
-                color: isPill ? Colors.white : AppColors.swarvaBlack,
-                size: isPill ? 18 : 28,
+              Padding(
+                padding: EdgeInsets.only(left: isPill ? 0 : 2.0),
+                child: Icon(
+                  Icons.play_arrow_rounded,
+                  color: isPill ? Colors.white : AppColors.swarvaBlack,
+                  size: isPill ? 18 : 28,
+                ),
               ),
               if (isPill) ...[
                 const SizedBox(width: 4),

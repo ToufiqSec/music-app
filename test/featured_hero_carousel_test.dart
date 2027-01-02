@@ -250,17 +250,22 @@ void main() {
       expect(playedTrack?.id, equals('t2'));
     });
 
-    testWidgets('HeroCarouselCard missing artwork renders first letter placeholder cleanly', (tester) async {
+    testWidgets('HeroCarouselCard missing artwork renders first letter placeholder and unclipped FEATURED badge', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: HeroCarouselCard(
-              trackId: 'custom_local_id',
-              title: 'Kesariya',
-              artist: 'Arijit Singh',
-              imageUrl: '',
-              height: 208,
-              onPlay: () {},
+            body: Center(
+              child: SizedBox(
+                width: 306,
+                child: HeroCarouselCard(
+                  trackId: 'custom_local_id',
+                  title: 'Kesariya',
+                  artist: 'Arijit Singh',
+                  imageUrl: '',
+                  height: 208,
+                  onPlay: () {},
+                ),
+              ),
             ),
           ),
         ),
@@ -268,6 +273,60 @@ void main() {
 
       expect(find.byKey(const ValueKey('hero_placeholder_custom_local_id')), findsOneWidget);
       expect(find.text('K'), findsOneWidget);
+
+      final badgeFinder = find.byKey(const ValueKey('hero_featured_badge'));
+      expect(badgeFinder, findsOneWidget);
+      expect(find.text('FEATURED'), findsOneWidget);
+
+      final cardRect = tester.getRect(find.byType(HeroCarouselCard));
+      final badgeRect = tester.getRect(badgeFinder);
+      expect(badgeRect.left, greaterThanOrEqualTo(cardRect.left + 10));
+      expect(badgeRect.top, greaterThanOrEqualTo(cardRect.top + 10));
+      expect(badgeRect.right, lessThan(cardRect.right));
+    });
+
+    testWidgets('SwarvaBrandLogo and FeaturedHeroCarousel adapt cleanly across phone, tablet, and desktop', (tester) async {
+      addTearDown(tester.view.reset);
+      final items = [
+        makeTrack('t1', 'First Track', artist: 'Artist One'),
+        makeTrack('t2', 'Second Track', artist: 'Artist Two'),
+      ];
+
+      for (final size in const [Size(320, 640), Size(768, 1024), Size(1280, 800)]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  const Row(
+                    children: [
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: SwarvaBrandLogo(),
+                        ),
+                      ),
+                    ],
+                  ),
+                  FeaturedHeroCarousel(
+                    items: items,
+                    enableAutoPlay: false,
+                    onPlayTrack: (_, __) {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('SWARVA'), findsOneWidget);
+        expect(find.byKey(const ValueKey('hero_featured_badge')), findsWidgets);
+      }
     });
   });
 }

@@ -96,10 +96,10 @@ class _ContentCardState extends State<ContentCard> {
                       end: Alignment.bottomCenter,
                       colors: [
                         Color(0x00000000),
-                        Color(0x400B0F17),
-                        Color(0xE00B0F17),
+                        Color(0x590B0F17),
+                        Color(0xEB0B0F17),
                       ],
-                      stops: [0.35, 0.62, 1.0],
+                      stops: [0.30, 0.58, 1.0],
                     ),
                   ),
                 ),
@@ -157,10 +157,13 @@ class _ContentCardState extends State<ContentCard> {
                           ],
                         ),
                         child: const Center(
-                          child: Icon(
-                            Icons.play_arrow_rounded,
-                            color: AppColors.swarvaBlack,
-                            size: 19,
+                          child: Padding(
+                            padding: EdgeInsets.only(left: 1.5),
+                            child: Icon(
+                              Icons.play_arrow_rounded,
+                              color: AppColors.swarvaBlack,
+                              size: 19,
+                            ),
                           ),
                         ),
                       ),

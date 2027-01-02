@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_colors.dart';
 
-/// Crisp vector SWARVA brand mark: sleek 3.5mm audio jack morphing into a
-/// smooth acoustic waveform "S" + exact spelled wordmark "SWARVA".
+/// Refined vector SWARVA brand mark: balanced 3.5mm audio jack plug flowing
+/// seamlessly into a smooth harmonic acoustic waveform + crisp "SWARVA" wordmark.
+///
+/// Uses discrete plug segments so divider rings stay truly transparent on any
+/// surface color without hardcoded cutout fills.
 class SwarvaBrandLogo extends StatelessWidget {
   final double markHeight;
   final double fontSize;
@@ -13,7 +16,7 @@ class SwarvaBrandLogo extends StatelessWidget {
 
   const SwarvaBrandLogo({
     super.key,
-    this.markHeight = 28,
+    this.markHeight = 30,
     this.fontSize = 21,
     this.inkColor = AppColors.swarvaBlack,
     this.accentColor = AppColors.swarvaSky,
@@ -22,7 +25,7 @@ class SwarvaBrandLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final markWidth = markHeight * 2.05;
+    final markWidth = markHeight * 2.15;
 
     return Semantics(
       label: 'SWARVA',
@@ -41,17 +44,20 @@ class SwarvaBrandLogo extends StatelessWidget {
             ),
           ),
           if (showWordmark) ...[
-            const SizedBox(width: 4),
-            Text(
-              'SWARVA',
-              maxLines: 1,
-              softWrap: false,
-              style: GoogleFonts.poppins(
-                color: inkColor,
-                fontSize: fontSize,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.6,
-                height: 1.0,
+            SizedBox(width: (markHeight * 0.24).clamp(6.0, 10.0)),
+            Padding(
+              padding: const EdgeInsets.only(top: 1.0),
+              child: Text(
+                'SWARVA',
+                maxLines: 1,
+                softWrap: false,
+                style: GoogleFonts.poppins(
+                  color: inkColor,
+                  fontSize: fontSize,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.9,
+                  height: 1.0,
+                ),
               ),
             ),
           ],
@@ -74,83 +80,96 @@ class _AudioJackWaveformPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    final midY = h * 0.52;
+    final midY = h * 0.50;
 
     final fillPaint = Paint()
       ..color = inkColor
-      ..style = PaintingStyle.fill;
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
 
-    // 3.5mm plug tip
-    final tipRect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(w * 0.02, midY - h * 0.06, w * 0.14, h * 0.12),
-      Radius.circular(h * 0.06),
-    );
-    canvas.drawRRect(tipRect, fillPaint);
+    // 3.5mm TRS jack tip, middle ring, and contact sleeve (truly transparent gaps)
+    final tipPath = Path()
+      ..moveTo(w * 0.015, midY)
+      ..quadraticBezierTo(w * 0.018, midY - h * 0.068, w * 0.048, midY - h * 0.068)
+      ..lineTo(w * 0.072, midY - h * 0.056)
+      ..lineTo(w * 0.072, midY + h * 0.056)
+      ..lineTo(w * 0.048, midY + h * 0.068)
+      ..quadraticBezierTo(w * 0.018, midY + h * 0.068, w * 0.015, midY)
+      ..close();
+    canvas.drawPath(tipPath, fillPaint);
 
-    // Subtle divider rings on jack tip
-    final cutPaint = Paint()
-      ..color = AppColors.surface1
-      ..strokeWidth = (h * 0.035).clamp(0.8, 1.8);
-    canvas.drawLine(
-      Offset(w * 0.075, midY - h * 0.07),
-      Offset(w * 0.075, midY + h * 0.07),
-      cutPaint,
-    );
-    canvas.drawLine(
-      Offset(w * 0.11, midY - h * 0.07),
-      Offset(w * 0.11, midY + h * 0.07),
-      cutPaint,
+    // Ring segment
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.088, midY - h * 0.060, w * 0.028, h * 0.120),
+        Radius.circular(h * 0.018),
+      ),
+      fillPaint,
     );
 
-    // Plug barrel
-    final barrel = RRect.fromRectAndRadius(
-      Rect.fromLTWH(w * 0.16, midY - h * 0.16, w * 0.15, h * 0.32),
-      Radius.circular(h * 0.05),
+    // Sleeve segment
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.130, midY - h * 0.060, w * 0.032, h * 0.120),
+        Radius.circular(h * 0.018),
+      ),
+      fillPaint,
     );
-    canvas.drawRRect(barrel, fillPaint);
 
-    // Continuous smooth acoustic waveform path
+    // Jack barrel housing
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.168, midY - h * 0.155, w * 0.145, h * 0.310),
+        Radius.circular(h * 0.055),
+      ),
+      fillPaint,
+    );
+
+    // Smooth, balanced harmonic acoustic waveform morphing out of the plug barrel
     final strokePaint = Paint()
       ..color = inkColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = (h * 0.115).clamp(2.2, 4.0)
+      ..strokeWidth = (h * 0.105).clamp(2.2, 4.2)
       ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
 
     final wave = Path()
-      ..moveTo(w * 0.31, midY)
+      ..moveTo(w * 0.310, midY)
       ..cubicTo(
-        w * 0.37, midY,
-        w * 0.39, h * 0.78,
-        w * 0.45, h * 0.76,
+        w * 0.365, midY,
+        w * 0.375, h * 0.74,
+        w * 0.435, h * 0.74,
       )
       ..cubicTo(
-        w * 0.51, h * 0.74,
-        w * 0.51, h * 0.24,
-        w * 0.58, h * 0.26,
+        w * 0.495, h * 0.74,
+        w * 0.505, h * 0.28,
+        w * 0.570, h * 0.28,
       )
       ..cubicTo(
-        w * 0.65, h * 0.28,
-        w * 0.65, h * 0.84,
-        w * 0.73, h * 0.82,
+        w * 0.635, h * 0.28,
+        w * 0.648, h * 0.85,
+        w * 0.720, h * 0.85,
       )
       ..cubicTo(
-        w * 0.80, h * 0.80,
-        w * 0.82, h * 0.14,
-        w * 0.89, h * 0.18,
+        w * 0.792, h * 0.85,
+        w * 0.808, h * 0.13,
+        w * 0.878, h * 0.13,
       )
       ..cubicTo(
-        w * 0.94, h * 0.21,
-        w * 0.94, h * 0.48,
-        w * 0.97, h * 0.56,
+        w * 0.935, h * 0.13,
+        w * 0.945, h * 0.42,
+        w * 0.968, h * 0.52,
       );
     canvas.drawPath(wave, strokePaint);
 
-    // Sky-blue acoustic dot accent
+    // Refined sky-blue acoustic dot tucked neatly at the wave's right valley
     canvas.drawCircle(
-      Offset(w * 0.91, h * 0.80),
-      (h * 0.095).clamp(2.0, 4.0),
-      Paint()..color = accentColor,
+      Offset(w * 0.935, h * 0.80),
+      (h * 0.085).clamp(2.2, 4.0),
+      Paint()
+        ..color = accentColor
+        ..isAntiAlias = true,
     );
   }
 

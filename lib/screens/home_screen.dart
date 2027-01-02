@@ -661,38 +661,46 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
     final hasActiveTrack = audioProvider.currentTrack != null;
     final dynamicBottomPadding = 64.0 + (hasActiveTrack ? 80.0 : 0.0) + bottomInset + 56.0;
 
+    final screenWidth = MediaQuery.of(context).size.width;
+    final desktopPad = screenWidth > 1020 ? (screenWidth - 1020) / 2 : 0.0;
+
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: EdgeInsets.only(bottom: dynamicBottomPadding.clamp(240.0, 360.0)),
+        padding: EdgeInsets.fromLTRB(
+          desktopPad,
+          0,
+          desktopPad,
+          dynamicBottomPadding.clamp(240.0, 360.0),
+        ),
         children: [
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
 
-          // 1. Top Header Bar (SWARVA Brand Wordmark + Quick Controls)
+          // 1. Top Header Bar (Refined SWARVA Brand Mark + Balanced Action Controls)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Flexible(
+                const Flexible(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
-                    child: const SwarvaBrandLogo(
-                      markHeight: 26,
-                      fontSize: 19,
+                    child: SwarvaBrandLogo(
+                      markHeight: 30,
+                      fontSize: 21,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
 
                 // Top Action Group (Listen Together, Notifications, Moods & Genres, Profile Avatar)
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const ListenTogetherButton(),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 7),
                     Stack(
                       clipBehavior: Clip.none,
                       children: [
@@ -714,8 +722,8 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                           },
                         ),
                         Positioned(
-                          right: 2,
-                          top: 2,
+                          right: 1,
+                          top: 1,
                           child: Container(
                             width: 8,
                             height: 8,
@@ -728,7 +736,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                         ),
                       ],
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 7),
                     _buildHeaderIconButton(
                       icon: Icons.tune_rounded,
                       tooltip: 'Moods & Genres',
@@ -737,7 +745,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                         widget.onNavigateToTab(2);
                       },
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 7),
                     _buildProfileAvatar(context, authProvider),
                   ],
                 ),
@@ -745,7 +753,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             ),
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
 
           // Explore Search Bar (Soft Ice-Blue Pill + Sky-Blue Audio Wave Button)
           Padding(
@@ -753,11 +761,11 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             child: GestureDetector(
               onTap: widget.onNavigateToSearch,
               child: Container(
-                height: 50,
+                height: 48,
                 padding: const EdgeInsets.only(left: 16, right: 6),
                 decoration: BoxDecoration(
                   color: const Color(0xFFEDF4FC),
-                  borderRadius: BorderRadius.circular(25),
+                  borderRadius: BorderRadius.circular(24),
                   border: Border.all(
                     color: AppColors.cardBorder,
                     width: 1.1,
@@ -775,7 +783,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                     const Icon(
                       Icons.search_rounded,
                       color: AppColors.swarvaBlack,
-                      size: 21,
+                      size: 20,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -796,8 +804,8 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                         widget.onNavigateToTab(2);
                       },
                       child: Container(
-                        width: 38,
-                        height: 38,
+                        width: 36,
+                        height: 36,
                         decoration: const BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: LinearGradient(
@@ -816,7 +824,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                         child: const Icon(
                           Icons.graphic_eq_rounded,
                           color: Colors.white,
-                          size: 20,
+                          size: 19,
                         ),
                       ),
                     ),
@@ -826,7 +834,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             ),
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 15),
 
           // 2. Filter / Mood Chips (Black Active Pill, Soft Ice-Blue Inactive Pills)
           SizedBox(
