@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
 enum TwilightSceneMode {
-  header, // Top flowing ice-white + sky-blue silk waves fading into content
-  fullBleed, // Full-screen dark player backdrop for crisp cover/lyric legibility
-  subtle, // Soft ambient sky-blue header wash
+  header, // Full-viewport luminous sky-blue flowing glass backdrop
+  fullBleed, // Dark atmospheric player backdrop for lyric/cover contrast
+  subtle, // Lighter ambient sky-blue backdrop
 }
 
-/// Flowing white & sky-blue silk wave background matching the SWARVA reference UI.
-/// Keeps the legacy class name `TwilightSceneBackground` for drop-in compatibility.
+/// Full-screen luminous sky-blue silk wave backdrop so semi-translucent
+/// frosted glass panels visibly refract light, glow, and wave depth beneath them.
 class TwilightSceneBackground extends StatelessWidget {
   final Widget? child;
   final TwilightSceneMode mode;
@@ -26,11 +26,7 @@ class TwilightSceneBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.of(context).size.height;
-    final effectiveHeight = height ??
-        (mode == TwilightSceneMode.header
-            ? screenHeight * 0.42
-            : screenHeight);
-
+    final effectiveHeight = height ?? screenHeight;
     final isFullBleed = mode == TwilightSceneMode.fullBleed;
 
     return Stack(
@@ -38,10 +34,20 @@ class TwilightSceneBackground extends StatelessWidget {
         Positioned.fill(
           child: Container(
             decoration: BoxDecoration(
-              color: isFullBleed ? const Color(0xFF0B0F17) : AppColors.bgBase,
+              color: isFullBleed ? const Color(0xFF0B0F17) : const Color(0xFFC5E3F8),
               gradient: isFullBleed
                   ? AppColors.playerGradient
-                  : AppColors.pageGradient,
+                  : const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFFE7F4FC),
+                        Color(0xFFC4E2F7),
+                        Color(0xFF9ACCF1),
+                        Color(0xFF81BCEB),
+                      ],
+                      stops: [0.0, 0.34, 0.68, 1.0],
+                    ),
             ),
           ),
         ),
@@ -51,34 +57,14 @@ class TwilightSceneBackground extends StatelessWidget {
           right: 0,
           height: effectiveHeight,
           child: Opacity(
-            opacity: opacity.clamp(0.0, 1.0),
+            opacity: (mode == TwilightSceneMode.subtle ? opacity * 0.65 : opacity)
+                .clamp(0.0, 1.0),
             child: CustomPaint(
               size: Size(double.infinity, effectiveHeight),
               painter: _SwarvaSkyWavePainter(isFullBleed: isFullBleed),
             ),
           ),
         ),
-        if (mode == TwilightSceneMode.header)
-          Positioned(
-            top: effectiveHeight * 0.55,
-            left: 0,
-            right: 0,
-            height: effectiveHeight * 0.45 + 2,
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.transparent,
-                    AppColors.bgBase.withValues(alpha: 0.72),
-                    AppColors.bgBase,
-                  ],
-                  stops: const [0.0, 0.58, 1.0],
-                ),
-              ),
-            ),
-          ),
         if (child != null) Positioned.fill(child: child!),
       ],
     );
@@ -99,7 +85,7 @@ class _SwarvaSkyWavePainter extends CustomPainter {
       final orbPaint = Paint()
         ..shader = RadialGradient(
           colors: [
-            AppColors.swarvaSky.withValues(alpha: 0.22),
+            AppColors.swarvaSky.withValues(alpha: 0.28),
             Colors.transparent,
           ],
         ).createShader(Rect.fromCircle(center: Offset(w * 0.8, h * 0.16), radius: w * 0.7));
@@ -107,49 +93,67 @@ class _SwarvaSkyWavePainter extends CustomPainter {
       return;
     }
 
-    // Crisp pure white top fading into luminous ice-blue
-    final bgPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Color(0xFFFFFFFF),
-          Color(0xFFF0F7FE),
-          Color(0xFFE4F1FC),
-        ],
-        stops: [0.0, 0.55, 1.0],
-      ).createShader(Rect.fromLTWH(0, 0, w, h));
-    canvas.drawRect(Rect.fromLTWH(0, 0, w, h), bgPaint);
-
-    // Subtle right sky-blue ambient glow orb
-    final glowRight = Offset(w * 0.92, h * 0.18);
+    // Top-left luminous highlight glow orb
+    final glowTopLeft = Offset(w * 0.14, h * 0.08);
     canvas.drawCircle(
-      glowRight,
-      w * 0.55,
+      glowTopLeft,
+      w * 0.65,
       Paint()
         ..shader = RadialGradient(
           colors: [
-            const Color(0xFF7DD3FC).withValues(alpha: 0.30),
-            const Color(0xFFBAE6FD).withValues(alpha: 0.12),
+            Colors.white.withValues(alpha: 0.72),
+            const Color(0xFFE0F2FE).withValues(alpha: 0.35),
             Colors.transparent,
           ],
-          stops: const [0.0, 0.5, 1.0],
-        ).createShader(Rect.fromCircle(center: glowRight, radius: w * 0.55)),
+          stops: const [0.0, 0.50, 1.0],
+        ).createShader(Rect.fromCircle(center: glowTopLeft, radius: w * 0.65)),
     );
 
-    // Subtle left silk wave ribbon
+    // Mid-right vibrant sky-blue ambient neon glow orb
+    final glowRight = Offset(w * 0.90, h * 0.32);
+    canvas.drawCircle(
+      glowRight,
+      w * 0.72,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFF38BDF8).withValues(alpha: 0.42),
+            const Color(0xFF0EA5E9).withValues(alpha: 0.18),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.52, 1.0],
+        ).createShader(Rect.fromCircle(center: glowRight, radius: w * 0.72)),
+    );
+
+    // Lower-left glowing cyan depth orb for mini-player / bottom-nav glass refraction
+    final glowBottomLeft = Offset(w * 0.18, h * 0.82);
+    canvas.drawCircle(
+      glowBottomLeft,
+      w * 0.68,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFF0284C7).withValues(alpha: 0.28),
+            const Color(0xFF38BDF8).withValues(alpha: 0.16),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.55, 1.0],
+        ).createShader(Rect.fromCircle(center: glowBottomLeft, radius: w * 0.68)),
+    );
+
+    // Sweeping upper silk ribbon
     final wave1 = Path()
-      ..moveTo(-w * 0.05, h * 0.32)
+      ..moveTo(-w * 0.08, h * 0.16)
       ..cubicTo(
-        w * 0.22, h * 0.08,
-        w * 0.55, h * 0.52,
-        w * 1.08, h * 0.20,
+        w * 0.26, h * 0.02,
+        w * 0.58, h * 0.26,
+        w * 1.10, h * 0.10,
       )
-      ..lineTo(w * 1.08, h * 0.42)
+      ..lineTo(w * 1.10, h * 0.26)
       ..cubicTo(
-        w * 0.58, h * 0.68,
-        w * 0.24, h * 0.24,
-        -w * 0.05, h * 0.50,
+        w * 0.58, h * 0.38,
+        w * 0.26, h * 0.14,
+        -w * 0.08, h * 0.28,
       )
       ..close();
     canvas.drawPath(
@@ -159,26 +163,26 @@ class _SwarvaSkyWavePainter extends CustomPainter {
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
           colors: [
-            const Color(0xFF38BDF8).withValues(alpha: 0.10),
-            const Color(0xFF0EA5E9).withValues(alpha: 0.14),
-            const Color(0xFFBAE6FD).withValues(alpha: 0.06),
+            Colors.white.withValues(alpha: 0.24),
+            const Color(0xFF7DD3FC).withValues(alpha: 0.28),
+            const Color(0xFF0EA5E9).withValues(alpha: 0.18),
           ],
         ).createShader(Rect.fromLTWH(0, 0, w, h)),
     );
 
-    // Secondary soft sky ribbon
+    // Sweeping mid-screen luminous ribbon
     final wave2 = Path()
-      ..moveTo(-w * 0.05, h * 0.60)
+      ..moveTo(-w * 0.08, h * 0.44)
       ..cubicTo(
-        w * 0.30, h * 0.40,
-        w * 0.70, h * 0.78,
-        w * 1.08, h * 0.46,
+        w * 0.32, h * 0.32,
+        w * 0.68, h * 0.58,
+        w * 1.10, h * 0.40,
       )
-      ..lineTo(w * 1.08, h * 0.62)
+      ..lineTo(w * 1.10, h * 0.58)
       ..cubicTo(
-        w * 0.70, h * 0.88,
-        w * 0.30, h * 0.52,
-        -w * 0.05, h * 0.74,
+        w * 0.68, h * 0.72,
+        w * 0.32, h * 0.46,
+        -w * 0.08, h * 0.58,
       )
       ..close();
     canvas.drawPath(
@@ -188,9 +192,34 @@ class _SwarvaSkyWavePainter extends CustomPainter {
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
           colors: [
-            const Color(0xFFBAE6FD).withValues(alpha: 0.22),
-            const Color(0xFF7DD3FC).withValues(alpha: 0.12),
-            const Color(0xFF38BDF8).withValues(alpha: 0.20),
+            const Color(0xFF38BDF8).withValues(alpha: 0.24),
+            Colors.white.withValues(alpha: 0.30),
+            const Color(0xFF0284C7).withValues(alpha: 0.22),
+          ],
+        ).createShader(Rect.fromLTWH(0, 0, w, h)),
+    );
+
+    // Deep lower silk wave behind frosted mini-player & bottom bar
+    final wave3 = Path()
+      ..moveTo(-w * 0.08, h * 0.78)
+      ..cubicTo(
+        w * 0.28, h * 0.68,
+        w * 0.72, h * 0.88,
+        w * 1.10, h * 0.74,
+      )
+      ..lineTo(w * 1.10, h * 1.05)
+      ..lineTo(-w * 0.08, h * 1.05)
+      ..close();
+    canvas.drawPath(
+      wave3,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFF0EA5E9).withValues(alpha: 0.22),
+            const Color(0xFF0284C7).withValues(alpha: 0.30),
+            const Color(0xFF38BDF8).withValues(alpha: 0.22),
           ],
         ).createShader(Rect.fromLTWH(0, 0, w, h)),
     );

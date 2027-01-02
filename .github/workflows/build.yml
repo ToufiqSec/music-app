@@ -161,7 +161,7 @@ jobs:
             ### ✨ Swarva v${{ env.APP_VERSION }}
 
             **What's new in this release:**
-            - 🎨 **SWARVA White, Sky-Blue & Black Redesign:** Clean airy ice-white theme, custom 3.5mm audio-jack "S" launcher icon, frosted-white mini-player & bottom navigation bar.
+            - 🧊 **Liquid Frosted Glass UI:** Rich luminous sky-blue flowing backdrop with semi-translucent frosted glass panels, specular edge highlights, deep ambient shadows, glowing sky-blue accents, and crisp frosted mini-player & bottom navigation bar.
             - 🔤 **Exact Reference Logo:** Restyled monochrome waveform + audio jack mark paired flush with rounded tubular `warva` lettering (accessible as `SWARVA`).
             - 🧹 **Cleaner Featured Cards:** Removed the `FEATURED` pill badge completely so album artwork stays unobstructed.
             - 🎞️ **2-Second Auto-Advancing Hero Slider:** Cycles through up to 10 songs smoothly, pauses on swipe, and never auto-plays audio.

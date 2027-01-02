@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -51,51 +52,73 @@ class ListenTogetherButton extends StatelessWidget {
               height: 38,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.surface1,
-                border: Border.all(
-                  color: isInRoom
-                      ? AppColors.swarvaSky
-                      : AppColors.cardBorder,
-                  width: 1.2,
-                ),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x140B3B66),
-                    blurRadius: 10,
-                    offset: Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  Icon(
-                    Icons.speaker_group_rounded,
-                    color: isInRoom ? AppColors.swarvaSkyDeep : AppColors.swarvaBlack,
-                    size: size,
+                boxShadow: [
+                  const BoxShadow(
+                    color: Color(0x240A3660),
+                    blurRadius: 12,
+                    offset: Offset(0, 4),
                   ),
                   if (isInRoom)
-                    Positioned(
-                      right: 2,
-                      top: 2,
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: AppColors.success,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.success,
-                              blurRadius: 4,
-                              spreadRadius: 1,
-                            ),
-                          ],
-                        ),
-                      ),
+                    const BoxShadow(
+                      color: Color(0x400EA5E9),
+                      blurRadius: 12,
                     ),
                 ],
+              ),
+              child: ClipOval(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Colors.white.withValues(alpha: 0.48),
+                          Colors.white.withValues(alpha: 0.26),
+                        ],
+                      ),
+                      border: Border.all(
+                        color: isInRoom
+                            ? AppColors.swarvaSky
+                            : Colors.white.withValues(alpha: 0.80),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      clipBehavior: Clip.none,
+                      children: [
+                        Icon(
+                          Icons.speaker_group_rounded,
+                          color: isInRoom ? AppColors.swarvaSkyDeep : AppColors.swarvaBlack,
+                          size: size,
+                        ),
+                        if (isInRoom)
+                          Positioned(
+                            right: 5,
+                            top: 5,
+                            child: Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                color: AppColors.success,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppColors.success,
+                                    blurRadius: 5,
+                                    spreadRadius: 1,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

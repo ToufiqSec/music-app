@@ -46,19 +46,19 @@ class HeroCarouselCard extends StatelessWidget {
               color: AppColors.surface1,
               borderRadius: _cardRadius,
               border: Border.all(
-                color: AppColors.cardBorder,
-                width: 1.1,
+                color: Colors.white.withValues(alpha: 0.78),
+                width: 1.35,
               ),
               boxShadow: const [
                 BoxShadow(
-                  color: Color(0x240B3B66),
-                  blurRadius: 20,
-                  offset: Offset(0, 8),
+                  color: Color(0x360A3660),
+                  blurRadius: 24,
+                  offset: Offset(0, 10),
                 ),
                 BoxShadow(
-                  color: Color(0x140EA5E9),
-                  blurRadius: 12,
-                  offset: Offset(0, 2),
+                  color: Color(0x220EA5E9),
+                  blurRadius: 16,
+                  offset: Offset(0, 3),
                 ),
               ],
             ),
@@ -173,14 +173,19 @@ class SwarvaWelcomeHeroCard extends StatelessWidget {
             color: const Color(0xFFF0F7FE),
             borderRadius: _cardRadius,
             border: Border.all(
-              color: AppColors.cardBorder,
-              width: 1.2,
+              color: Colors.white.withValues(alpha: 0.85),
+              width: 1.4,
             ),
             boxShadow: const [
               BoxShadow(
+                color: Color(0x330A3660),
+                blurRadius: 24,
+                offset: Offset(0, 10),
+              ),
+              BoxShadow(
                 color: Color(0x240EA5E9),
-                blurRadius: 20,
-                offset: Offset(0, 8),
+                blurRadius: 18,
+                offset: Offset(0, 3),
               ),
             ],
           ),

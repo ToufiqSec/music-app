@@ -59,14 +59,21 @@ class _ContentCardState extends State<ContentCard> {
             color: AppColors.surface1,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: _isPressed ? AppColors.swarvaSky : AppColors.cardBorder,
-              width: 1.1,
+              color: _isPressed
+                  ? AppColors.swarvaSky
+                  : Colors.white.withValues(alpha: 0.72),
+              width: 1.25,
             ),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x1C0B3B66),
-                blurRadius: 16,
-                offset: Offset(0, 6),
+                color: Color(0x2E0A3660),
+                blurRadius: 18,
+                offset: Offset(0, 8),
+              ),
+              BoxShadow(
+                color: Color(0x1A0EA5E9),
+                blurRadius: 10,
+                offset: Offset(0, 2),
               ),
             ],
           ),

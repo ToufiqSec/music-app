@@ -20,6 +20,7 @@ import '../widgets/twilight_scene_background.dart';
 import '../widgets/generated_cover_art.dart';
 import '../widgets/cascading_artwork.dart';
 import '../widgets/swarva_brand_logo.dart';
+import '../widgets/frosted_glass_surface.dart';
 import '../core/services/app_update_service.dart';
 import '../core/services/artwork_resolver.dart';
 import 'search_screen.dart';
@@ -755,29 +756,29 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
 
           const SizedBox(height: 16),
 
-          // Explore Search Bar (Soft Ice-Blue Pill + Sky-Blue Audio Wave Button)
+          // Explore Search Bar (Semi-Translucent Frosted Glass Pill + Glowing Sky Wave Button)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: GestureDetector(
               onTap: widget.onNavigateToSearch,
-              child: Container(
+              child: FrostedGlassSurface(
                 height: 48,
+                blurSigma: 18,
+                topOpacity: 0.46,
+                bottomOpacity: 0.28,
+                borderRadius: BorderRadius.circular(24),
                 padding: const EdgeInsets.only(left: 16, right: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEDF4FC),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: AppColors.cardBorder,
-                    width: 1.1,
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x260A3660),
+                    blurRadius: 18,
+                    offset: Offset(0, 6),
                   ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x120B3B66),
-                      blurRadius: 12,
-                      offset: Offset(0, 4),
-                    ),
-                  ],
-                ),
+                  BoxShadow(
+                    color: Color(0x180EA5E9),
+                    blurRadius: 12,
+                  ),
+                ],
                 child: Row(
                   children: [
                     const Icon(
@@ -792,7 +793,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
+                          color: const Color(0xFF334155),
                           fontSize: 13.5,
                           fontWeight: FontWeight.w500,
                         ),
@@ -815,8 +816,8 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: Color(0x3D0EA5E9),
-                              blurRadius: 10,
+                              color: Color(0x660EA5E9),
+                              blurRadius: 14,
                               offset: Offset(0, 3),
                             ),
                           ],
@@ -872,14 +873,28 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                     decoration: BoxDecoration(
                       color: isSelected
                           ? AppColors.swarvaBlack
-                          : const Color(0xFFEAF3FC),
+                          : Colors.white.withValues(alpha: 0.36),
                       borderRadius: AppRadii.borderPill,
                       border: Border.all(
                         color: isSelected
                             ? AppColors.swarvaBlack
-                            : AppColors.cardBorder,
-                        width: 1,
+                            : Colors.white.withValues(alpha: 0.74),
+                        width: 1.05,
                       ),
+                      boxShadow: [
+                        if (isSelected)
+                          const BoxShadow(
+                            color: Color(0x3D0B0F17),
+                            blurRadius: 10,
+                            offset: Offset(0, 3),
+                          )
+                        else
+                          const BoxShadow(
+                            color: Color(0x1A0A3660),
+                            blurRadius: 8,
+                            offset: Offset(0, 2),
+                          ),
+                      ],
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -1132,24 +1147,21 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
           child: InkWell(
             onTap: onTap,
             borderRadius: BorderRadius.circular(19),
-            child: Container(
+            child: FrostedGlassSurface(
               width: 38,
               height: 38,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.surface1,
-                border: Border.all(
-                  color: AppColors.cardBorder,
-                  width: 1.2,
+              blurSigma: 14,
+              topOpacity: 0.48,
+              bottomOpacity: 0.26,
+              borderRadius: BorderRadius.circular(19),
+              showTopSpecular: false,
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x240A3660),
+                  blurRadius: 12,
+                  offset: Offset(0, 4),
                 ),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x140B3B66),
-                    blurRadius: 10,
-                    offset: Offset(0, 3),
-                  ),
-                ],
-              ),
+              ],
               child: Center(
                 child: Icon(
                   icon,
@@ -1325,19 +1337,31 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: AppColors.surface1,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: isPlayingThis
+                          ? [
+                              Colors.white.withValues(alpha: 0.62),
+                              const Color(0xFFD6EEFF).withValues(alpha: 0.46),
+                            ]
+                          : [
+                              Colors.white.withValues(alpha: 0.48),
+                              Colors.white.withValues(alpha: 0.28),
+                            ],
+                    ),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
                       color: isPlayingThis
                           ? AppColors.swarvaSky
-                          : AppColors.cardBorder,
-                      width: isPlayingThis ? 1.4 : 1,
+                          : Colors.white.withValues(alpha: 0.76),
+                      width: isPlayingThis ? 1.4 : 1.1,
                     ),
                     boxShadow: const [
                       BoxShadow(
-                        color: Color(0x120B3B66),
-                        blurRadius: 10,
-                        offset: Offset(0, 3),
+                        color: Color(0x1F0A3660),
+                        blurRadius: 14,
+                        offset: Offset(0, 5),
                       ),
                     ],
                   ),
@@ -1913,22 +1937,37 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
           child: AnimatedContainer(
             duration: AppMotion.durationFast,
             decoration: BoxDecoration(
-              color: isCurrent
-                  ? const Color(0xFFE0F2FE)
-                  : AppColors.surface1,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: isCurrent
+                    ? [
+                        const Color(0xFFE0F2FE).withValues(alpha: 0.78),
+                        Colors.white.withValues(alpha: 0.48),
+                      ]
+                    : [
+                        Colors.white.withValues(alpha: 0.50),
+                        Colors.white.withValues(alpha: 0.28),
+                      ],
+              ),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: isCurrent
                     ? AppColors.swarvaSky
-                    : AppColors.cardBorder,
-                width: isCurrent ? 1.4 : 1.0,
+                    : Colors.white.withValues(alpha: 0.78),
+                width: isCurrent ? 1.4 : 1.1,
               ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x140B3B66),
-                  blurRadius: 10,
-                  offset: Offset(0, 3),
+              boxShadow: [
+                const BoxShadow(
+                  color: Color(0x220A3660),
+                  blurRadius: 14,
+                  offset: Offset(0, 5),
                 ),
+                if (isCurrent)
+                  const BoxShadow(
+                    color: Color(0x330EA5E9),
+                    blurRadius: 12,
+                  ),
               ],
             ),
             child: ClipRRect(
