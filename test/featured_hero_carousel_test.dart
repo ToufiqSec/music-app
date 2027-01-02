@@ -150,6 +150,10 @@ void main() {
     });
 
     testWidgets('auto-advances every 2 seconds, pauses on user swipe, and never auto-plays audio', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       int playCalls = 0;
       final items = [
         makeTrack('t1', 'First Track', artist: 'Artist One'),
@@ -169,28 +173,31 @@ void main() {
         ),
       );
 
-      // Starts at slide 0, zero audio playback
+      // t = 0.0s: starts at slide 0, zero audio playback
       expect(tester.getSize(find.byKey(const ValueKey('hero_dot_0'))).width, greaterThan(15));
       expect(playCalls, equals(0));
 
-      // After 2 seconds, automatically advances smoothly to slide 1
+      // t = 2.0s -> tick 1 fires; finish 520ms slide + 200ms dot animation by t = 2.85s
       await tester.pump(const Duration(seconds: 2));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 250));
       expect(tester.getSize(find.byKey(const ValueKey('hero_dot_1'))).width, greaterThan(15));
       expect(playCalls, equals(0));
 
-      // After another 2 seconds, advances to slide 2
-      await tester.pump(const Duration(seconds: 2));
-      await tester.pumpAndSettle();
+      // t = 4.35s -> tick 2 fired at 4.0s; finish animations by t = 5.15s
+      await tester.pump(const Duration(milliseconds: 1500));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 200));
       expect(tester.getSize(find.byKey(const ValueKey('hero_dot_2'))).width, greaterThan(15));
       expect(playCalls, equals(0));
 
-      // User manually swipes back to slide 1 -> autoplay MUST pause
+      // On 360px phone, page width is 306px, so dragging 280px cleanly snaps back to slide 1
+      // and cancels autoplay permanently.
       await tester.drag(find.byType(PageView), const Offset(280, 0));
       await tester.pumpAndSettle();
       expect(tester.getSize(find.byKey(const ValueKey('hero_dot_1'))).width, greaterThan(15));
 
-      // Wait 6 seconds (3 intervals) -> must STAY on slide 1 (autoplay paused!)
+      // Wait 6 seconds (3 intervals) -> must STAY on slide 1 (autoplay paused)
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
       expect(tester.getSize(find.byKey(const ValueKey('hero_dot_1'))).width, greaterThan(15));
