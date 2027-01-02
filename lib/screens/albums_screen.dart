@@ -3,16 +3,21 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 import '../providers/audio_provider.dart';
 import '../features/music/models/music_models.dart';
 import '../core/crypto/des_ecb.dart';
 import '../core/network/app_http_client.dart';
 import '../core/services/curated_tracks.dart';
 import '../core/services/artwork_resolver.dart';
+import '../core/services/albums_cache_store.dart';
 import '../core/utils/app_logger.dart';
 import '../widgets/app_profile_avatar.dart';
+import '../widgets/swarva_skeleton.dart';
+import '../widgets/pressable_card.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radii.dart';
+import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 
 class AlbumData {
@@ -39,6 +44,40 @@ class AlbumData {
   });
 
   bool get isPersonalPlaylist => id.startsWith('user_pl_');
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'title': title,
+      'artist': artist,
+      'coverUrl': coverUrl,
+      'trackCount': trackCount,
+      'year': year,
+      'language': language,
+      'subtitle': subtitle,
+      'tracks': tracks.map((t) => t.toJson()).toList(),
+    };
+  }
+
+  factory AlbumData.fromJson(Map<String, dynamic> json) {
+    final rawTracks = json['tracks'];
+    return AlbumData(
+      id: json['id']?.toString() ?? '',
+      title: json['title']?.toString() ?? 'Album',
+      artist: json['artist']?.toString() ?? 'Various Artists',
+      coverUrl: json['coverUrl']?.toString() ?? '',
+      trackCount: (json['trackCount'] as num?)?.toInt() ?? 0,
+      year: json['year']?.toString(),
+      language: json['language']?.toString(),
+      subtitle: json['subtitle']?.toString(),
+      tracks: rawTracks is List
+          ? rawTracks
+              .whereType<Map>()
+              .map((t) => YoutubeTrack.fromJson(Map<String, dynamic>.from(t)))
+              .toList()
+          : const [],
+    );
+  }
 
   String get metaSummary {
     final parts = <String>[];
@@ -78,14 +117,18 @@ class AlbumsScreen extends StatefulWidget {
 }
 
 class _AlbumsScreenState extends State<AlbumsScreen>
-    with SingleTickerProviderStateMixin {
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   final TextEditingController _searchController = TextEditingController();
-  late final AnimationController _shimmerController;
 
   String _filterQuery = '';
   List<AlbumData> _dynamicAlbums = [];
   final Map<String, List<AlbumData>> _categoryCache = {};
   final Map<String, List<YoutubeTrack>> _tracksCache = {};
+  final Set<String> _refreshedCategoriesThisSession = {};
+  int _albumFetchEpoch = 0;
 
   bool _isLoadingDynamicAlbums = false;
   String? _loadingQuickPlayAlbumId;
@@ -135,16 +178,34 @@ class _AlbumsScreenState extends State<AlbumsScreen>
   @override
   void initState() {
     super.initState();
-    _shimmerController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1100),
-    )..repeat(reverse: true);
-    _fetchDynamicAlbums(_categories[0].query);
+    _hydrateAndRefreshInitialCategory();
+  }
+
+  Future<void> _hydrateAndRefreshInitialCategory() async {
+    await AlbumsCacheStore.init();
+    final initialQuery = _categories[0].query;
+    final initialKey = initialQuery.toLowerCase();
+    final cachedEntry = AlbumsCacheStore.getCachedAlbums(initialKey);
+    if (cachedEntry != null && cachedEntry.albumsJson.isNotEmpty) {
+      final cachedAlbums = cachedEntry.albumsJson
+          .map(AlbumData.fromJson)
+          .where((a) => a.id.isNotEmpty)
+          .toList();
+      if (cachedAlbums.isNotEmpty) {
+        _categoryCache[initialKey] = cachedAlbums;
+        if (mounted && _selectedCategoryIndex == 0 && _filterQuery.isEmpty) {
+          setState(() {
+            _dynamicAlbums = cachedAlbums;
+            _isLoadingDynamicAlbums = false;
+          });
+        }
+      }
+    }
+    await _fetchDynamicAlbums(initialQuery);
   }
 
   @override
   void dispose() {
-    _shimmerController.dispose();
     _searchController.dispose();
     _searchDebounce?.cancel();
     super.dispose();
@@ -158,9 +219,10 @@ class _AlbumsScreenState extends State<AlbumsScreen>
         .replaceAll('150x150', '500x500');
   }
 
-  /// Fetches real trending albums from JioSaavn catalog with instant in-memory cache
+  /// Fetches albums from JioSaavn with Hive-backed cache and silent background refresh.
   Future<void> _fetchDynamicAlbums(String query, {bool forceRefresh = false}) async {
     if (query == '__playlists__') {
+      _albumFetchEpoch++;
       if (mounted) {
         setState(() {
           _dynamicAlbums = [];
@@ -173,19 +235,44 @@ class _AlbumsScreenState extends State<AlbumsScreen>
     final cleanQuery = query.trim().isNotEmpty ? query.trim() : 'trending 2026';
     final cacheKey = cleanQuery.toLowerCase();
 
-    if (!forceRefresh && _categoryCache.containsKey(cacheKey)) {
+    await AlbumsCacheStore.init();
+
+    // Check in-memory cache first, then Hive persistent cache.
+    List<AlbumData>? cachedAlbums = _categoryCache[cacheKey];
+    bool isExpired = true;
+    final hiveEntry = AlbumsCacheStore.getCachedAlbums(cacheKey);
+    if (hiveEntry != null) {
+      isExpired = hiveEntry.isExpired;
+      if (cachedAlbums == null || cachedAlbums.isEmpty) {
+        final hydrated = hiveEntry.albumsJson
+            .map(AlbumData.fromJson)
+            .where((a) => a.id.isNotEmpty)
+            .toList();
+        if (hydrated.isNotEmpty) {
+          cachedAlbums = hydrated;
+          _categoryCache[cacheKey] = hydrated;
+        }
+      }
+    }
+
+    final hasCached = cachedAlbums != null && cachedAlbums.isNotEmpty;
+    if (hasCached) {
       if (mounted) {
         setState(() {
-          _dynamicAlbums = _categoryCache[cacheKey]!;
+          _dynamicAlbums = cachedAlbums!;
           _isLoadingDynamicAlbums = false;
         });
       }
-      return;
-    }
-
-    if (mounted) {
+      if (!forceRefresh &&
+          _refreshedCategoriesThisSession.contains(cacheKey) &&
+          !isExpired) {
+        return; // Already refreshed this session and still fresh.
+      }
+    } else if (mounted) {
       setState(() => _isLoadingDynamicAlbums = true);
     }
+
+    final epoch = ++_albumFetchEpoch;
 
     final uri = Uri.parse(
       'https://www.jiosaavn.com/api.php?__call=search.getAlbumResults&_format=json&cc=in&n=24&p=1&q=${Uri.encodeComponent(cleanQuery)}',
@@ -236,18 +323,27 @@ class _AlbumsScreenState extends State<AlbumsScreen>
 
         if (fetched.isNotEmpty) {
           _categoryCache[cacheKey] = fetched;
+          _refreshedCategoriesThisSession.add(cacheKey);
+          unawaited(
+            AlbumsCacheStore.saveAlbums(
+              cacheKey,
+              fetched.map((a) => a.toJson()).toList(),
+            ),
+          );
         }
 
-        if (mounted) {
+        if (mounted && epoch == _albumFetchEpoch) {
           setState(() {
-            _dynamicAlbums = fetched;
+            if (fetched.isNotEmpty || !hasCached) {
+              _dynamicAlbums = fetched;
+            }
             _isLoadingDynamicAlbums = false;
           });
         }
       },
       onFailure: (error) {
         AppLogger.warn('AlbumsScreen', 'Failed to fetch dynamic albums', error);
-        if (mounted) {
+        if (mounted && epoch == _albumFetchEpoch) {
           setState(() => _isLoadingDynamicAlbums = false);
         }
       },
@@ -477,8 +573,16 @@ class _AlbumsScreenState extends State<AlbumsScreen>
 
   Future<List<YoutubeTrack>> _loadAlbumTracks(
       AlbumData album, AudioProvider audio) async {
-    if (!album.isPersonalPlaylist && _tracksCache.containsKey(album.id)) {
-      return _tracksCache[album.id]!;
+    if (!album.isPersonalPlaylist) {
+      if (_tracksCache.containsKey(album.id)) {
+        return _tracksCache[album.id]!;
+      }
+      await AlbumsCacheStore.init();
+      final cachedTracks = AlbumsCacheStore.getCachedTracks(album.id);
+      if (cachedTracks != null && cachedTracks.tracks.isNotEmpty) {
+        _tracksCache[album.id] = cachedTracks.tracks;
+        return cachedTracks.tracks;
+      }
     }
 
     List<YoutubeTrack> tracks = List.from(album.tracks);
@@ -534,6 +638,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
 
           if (tracks.isNotEmpty) {
             _tracksCache[album.id] = tracks;
+            unawaited(AlbumsCacheStore.saveTracks(album.id, tracks));
           }
         },
         onFailure: (error) {
@@ -909,61 +1014,53 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                                   children: [
                                     Expanded(
                                       flex: 5,
-                                      child: Material(
-                                        color: Colors.transparent,
-                                        child: InkWell(
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                          onTap: tracks.isNotEmpty
-                                              ? () {
-                                                  HapticFeedback.mediumImpact();
-                                                  Navigator.of(ctx).pop();
-                                                  liveAudio.playTrack(
-                                                      tracks.first, tracks);
-                                                }
-                                              : null,
-                                          child: AnimatedOpacity(
-                                            duration: const Duration(
-                                                milliseconds: 200),
-                                            opacity:
-                                                tracks.isNotEmpty ? 1.0 : 0.45,
-                                            child: Container(
-                                              height: 46,
-                                              decoration: BoxDecoration(
-                                                color: AppColors.controlLight,
-                                                borderRadius:
-                                                    BorderRadius.circular(999),
-                                                boxShadow: [
-                                                  BoxShadow(
-                                                    color: Colors.black
-                                                        .withValues(
-                                                            alpha: 0.35),
-                                                    blurRadius: 14,
-                                                    offset: const Offset(0, 4),
+                                      child: PressableCard(
+                                        onTap: tracks.isNotEmpty
+                                            ? () {
+                                                Navigator.of(ctx).pop();
+                                                liveAudio.playTrack(
+                                                    tracks.first, tracks);
+                                              }
+                                            : null,
+                                        child: AnimatedOpacity(
+                                          duration: const Duration(
+                                              milliseconds: 200),
+                                          opacity:
+                                              tracks.isNotEmpty ? 1.0 : 0.45,
+                                          child: Container(
+                                            height: 46,
+                                            decoration: BoxDecoration(
+                                              color: AppColors.controlLight,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.35),
+                                                  blurRadius: 14,
+                                                  offset: const Offset(0, 4),
+                                                ),
+                                              ],
+                                            ),
+                                            child: const Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Icon(Icons.play_arrow_rounded,
+                                                    color: AppColors
+                                                        .controlLightIcon,
+                                                    size: 24),
+                                                SizedBox(width: 5),
+                                                Text(
+                                                  'Play All',
+                                                  style: TextStyle(
+                                                    color: AppColors
+                                                        .controlLightIcon,
+                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: 14,
                                                   ),
-                                                ],
-                                              ),
-                                              child: const Row(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment.center,
-                                                children: [
-                                                  Icon(Icons.play_arrow_rounded,
-                                                      color: AppColors
-                                                          .controlLightIcon,
-                                                      size: 24),
-                                                  SizedBox(width: 5),
-                                                  Text(
-                                                    'Play All',
-                                                    style: TextStyle(
-                                                      color: AppColors
-                                                          .controlLightIcon,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      fontSize: 14,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
+                                                ),
+                                              ],
                                             ),
                                           ),
                                         ),
@@ -972,60 +1069,53 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                                     const SizedBox(width: 10),
                                     Expanded(
                                       flex: 4,
-                                      child: Material(
-                                        color: Colors.transparent,
-                                        child: InkWell(
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                          onTap: tracks.isNotEmpty
-                                              ? () {
-                                                  HapticFeedback.mediumImpact();
-                                                  Navigator.of(ctx).pop();
-                                                  final shuffled =
-                                                      List<YoutubeTrack>.from(
-                                                          tracks)
-                                                        ..shuffle();
-                                                  liveAudio.playTrack(
-                                                      shuffled.first, shuffled);
-                                                }
-                                              : null,
-                                          child: AnimatedOpacity(
-                                            duration: const Duration(
-                                                milliseconds: 200),
-                                            opacity:
-                                                tracks.isNotEmpty ? 1.0 : 0.45,
-                                            child: Container(
-                                              height: 46,
-                                              decoration: BoxDecoration(
+                                      child: PressableCard(
+                                        onTap: tracks.isNotEmpty
+                                            ? () {
+                                                Navigator.of(ctx).pop();
+                                                final shuffled =
+                                                    List<YoutubeTrack>.from(
+                                                        tracks)
+                                                      ..shuffle();
+                                                liveAudio.playTrack(
+                                                    shuffled.first, shuffled);
+                                              }
+                                            : null,
+                                        child: AnimatedOpacity(
+                                          duration: const Duration(
+                                              milliseconds: 200),
+                                          opacity:
+                                              tracks.isNotEmpty ? 1.0 : 0.45,
+                                          child: Container(
+                                            height: 46,
+                                            decoration: BoxDecoration(
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.1),
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              border: Border.all(
                                                 color: Colors.white
-                                                    .withValues(alpha: 0.1),
-                                                borderRadius:
-                                                    BorderRadius.circular(999),
-                                                border: Border.all(
-                                                  color: Colors.white
-                                                      .withValues(alpha: 0.16),
-                                                  width: 1,
-                                                ),
+                                                    .withValues(alpha: 0.16),
+                                                width: 1,
                                               ),
-                                              child: const Row(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment.center,
-                                                children: [
-                                                  Icon(Icons.shuffle_rounded,
-                                                      color: Colors.white,
-                                                      size: 19),
-                                                  SizedBox(width: 5),
-                                                  Text(
-                                                    'Shuffle',
-                                                    style: TextStyle(
-                                                      color: Colors.white,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      fontSize: 13.5,
-                                                    ),
+                                            ),
+                                            child: const Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Icon(Icons.shuffle_rounded,
+                                                    color: Colors.white,
+                                                    size: 19),
+                                                SizedBox(width: 5),
+                                                Text(
+                                                  'Shuffle',
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.w600,
+                                                    fontSize: 13.5,
                                                   ),
-                                                ],
-                                              ),
+                                                ),
+                                              ],
                                             ),
                                           ),
                                         ),
@@ -1285,66 +1375,37 @@ class _AlbumsScreenState extends State<AlbumsScreen>
     );
   }
 
-  /// Animated pulse skeleton rows for the album tracklist modal
+  /// Skeletonizer rows matching the album tracklist modal layout
   Widget _buildTrackSkeletonList(ScrollController scrollController) {
-    return AnimatedBuilder(
-      animation: _shimmerController,
-      builder: (context, _) {
-        final alpha = 0.06 + (_shimmerController.value * 0.08);
-        return ListView.builder(
-          controller: scrollController,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          itemCount: 7,
-          itemBuilder: (_, __) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 11),
-            child: Row(
-              children: [
-                Container(
-                  width: 24,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: alpha),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
+    return SwarvaSkeletonizer(
+      enabled: true,
+      dark: true,
+      child: ListView.builder(
+        controller: scrollController,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        itemCount: 7,
+        itemBuilder: (_, __) => const Padding(
+          padding: EdgeInsets.symmetric(vertical: 11),
+          child: Row(
+            children: [
+              Bone.text(fontSize: 12.5, width: 22),
+              SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Bone.text(fontSize: 14, width: 170),
+                    SizedBox(height: 6),
+                    Bone.text(fontSize: 11.5, width: 105),
+                  ],
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 170,
-                        height: 13,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: alpha),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Container(
-                        width: 105,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: alpha * 0.8),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  width: 32,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: alpha * 0.8),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ],
-            ),
+              ),
+              SizedBox(width: 12),
+              Bone.text(fontSize: 12, width: 32),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -1355,7 +1416,12 @@ class _AlbumsScreenState extends State<AlbumsScreen>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenHorizontal,
+            AppSpacing.sectionSpacing,
+            AppSpacing.screenHorizontal,
+            AppSpacing.sectionTitleToContent,
+          ),
           child: Row(
             children: [
               Text(
@@ -1385,10 +1451,10 @@ class _AlbumsScreenState extends State<AlbumsScreen>
           height: 68,
           child: ListView.separated(
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: AppSpacing.screenPadding,
             scrollDirection: Axis.horizontal,
             itemCount: playlists.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.cardGap),
             itemBuilder: (_, i) {
               final pl = playlists[i];
               return Material(
@@ -1528,8 +1594,8 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
-                        const Color(0xFF151024).withValues(alpha: 0.58),
-                        const Color(0xFF0E0B1A).withValues(alpha: 0.88),
+                        const Color(0xFF151024).withValues(alpha: 0.64),
+                        const Color(0xFF0E0B1A).withValues(alpha: 0.92),
                       ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
@@ -1633,7 +1699,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                                   ? 'YOUR COLLECTION'
                                   : 'FEATURED ALBUM',
                               style: AppTextStyles.meta.copyWith(
-                                color: AppColors.primarySoft,
+                                color: AppColors.swarvaSkyLight,
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 1.3,
@@ -1645,10 +1711,18 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.cardTitle.copyWith(
+                                color: Colors.white,
                                 fontSize: 17,
                                 fontWeight: FontWeight.w700,
                                 height: 1.2,
                                 letterSpacing: -0.2,
+                                shadows: const [
+                                  Shadow(
+                                    color: Color(0x88000000),
+                                    blurRadius: 8,
+                                    offset: Offset(0, 1),
+                                  ),
+                                ],
                               ),
                             ),
                             const SizedBox(height: 3),
@@ -1659,96 +1733,84 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.subtitle.copyWith(
-                                color: Colors.white.withValues(alpha: 0.65),
+                                color: Colors.white.withValues(alpha: 0.82),
                                 fontSize: 11.5,
                               ),
                             ),
                             const SizedBox(height: 12),
                             Row(
                               children: [
-                                Material(
-                                  color: Colors.transparent,
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(999),
-                                    onTap: () =>
-                                        _quickPlayAlbum(heroAlbum, audio),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 15, vertical: 7),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.controlLight,
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black
-                                                .withValues(alpha: 0.35),
-                                            blurRadius: 12,
-                                            offset: const Offset(0, 3),
-                                          ),
-                                        ],
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          if (isLoadingPlay)
-                                            const SizedBox(
-                                              width: 14,
-                                              height: 14,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color:
-                                                    AppColors.controlLightIcon,
-                                              ),
-                                            )
-                                          else
-                                            const Icon(
-                                              Icons.play_arrow_rounded,
+                                PressableCard(
+                                  onTap: () => _quickPlayAlbum(heroAlbum, audio),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 15, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.controlLight,
+                                      borderRadius: BorderRadius.circular(999),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.35),
+                                          blurRadius: 12,
+                                          offset: const Offset(0, 3),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (isLoadingPlay)
+                                          const SizedBox(
+                                            width: 14,
+                                            height: 14,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
                                               color: AppColors.controlLightIcon,
-                                              size: 18,
                                             ),
-                                          const SizedBox(width: 4),
-                                          const Text(
-                                            'Play',
-                                            style: TextStyle(
-                                              color: AppColors.controlLightIcon,
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w700,
-                                            ),
+                                          )
+                                        else
+                                          const Icon(
+                                            Icons.play_arrow_rounded,
+                                            color: AppColors.controlLightIcon,
+                                            size: 18,
                                           ),
-                                        ],
-                                      ),
+                                        const SizedBox(width: 4),
+                                        const Text(
+                                          'Play',
+                                          style: TextStyle(
+                                            color: AppColors.controlLightIcon,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                Material(
-                                  color: Colors.transparent,
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(999),
-                                    onTap: () =>
-                                        _openAlbumDetails(heroAlbum, audio),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 13, vertical: 7),
-                                      decoration: BoxDecoration(
+                                PressableCard(
+                                  onTap: () =>
+                                      _openAlbumDetails(heroAlbum, audio),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 13, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.1),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
                                         color: Colors.white
-                                            .withValues(alpha: 0.1),
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                        border: Border.all(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.16),
-                                          width: 0.8,
-                                        ),
+                                            .withValues(alpha: 0.16),
+                                        width: 0.8,
                                       ),
-                                      child: const Text(
-                                        'Details',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w500,
-                                        ),
+                                    ),
+                                    child: const Text(
+                                      'Details',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w500,
                                       ),
                                     ),
                                   ),
@@ -1783,66 +1845,60 @@ class _AlbumsScreenState extends State<AlbumsScreen>
           final cat = _categories[i];
           final isSelected = _selectedCategoryIndex == i;
 
-          return Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(999),
-              onTap: () => _onCategorySelected(i),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  gradient: isSelected
-                      ? const LinearGradient(
-                          colors: [AppColors.primary, AppColors.swarvaViolet],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        )
-                      : null,
+          return PressableCard(
+            onTap: () => _onCategorySelected(i),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                gradient: isSelected
+                    ? const LinearGradient(
+                        colors: [AppColors.primary, AppColors.swarvaViolet],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      )
+                    : null,
+                color: isSelected
+                    ? null
+                    : AppColors.surface1.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
                   color: isSelected
-                      ? null
-                      : AppColors.surface1.withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: isSelected
-                        ? AppColors.primarySoft.withValues(alpha: 0.7)
-                        : Colors.white.withValues(alpha: 0.1),
-                    width: 1,
-                  ),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.35),
-                            blurRadius: 12,
-                            offset: const Offset(0, 3),
-                          ),
-                        ]
-                      : null,
+                      ? AppColors.primarySoft.withValues(alpha: 0.7)
+                      : Colors.white.withValues(alpha: 0.1),
+                  width: 1,
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      cat.icon,
-                      size: 15,
+                boxShadow: isSelected
+                    ? [
+                        BoxShadow(
+                          color: AppColors.primary.withValues(alpha: 0.35),
+                          blurRadius: 12,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    cat.icon,
+                    size: 15,
+                    color: isSelected ? Colors.white : AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    cat.label,
+                    style: TextStyle(
                       color:
                           isSelected ? Colors.white : AppColors.textSecondary,
+                      fontWeight:
+                          isSelected ? FontWeight.w600 : FontWeight.w500,
+                      fontSize: 12.5,
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      cat.label,
-                      style: TextStyle(
-                        color:
-                            isSelected ? Colors.white : AppColors.textSecondary,
-                        fontWeight:
-                            isSelected ? FontWeight.w600 : FontWeight.w500,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           );
@@ -1851,58 +1907,123 @@ class _AlbumsScreenState extends State<AlbumsScreen>
     );
   }
 
-  /// Animated pulse shimmer skeleton cards displayed while loading
-  Widget _buildSkeletonGrid(double cardWidth) {
-    return AnimatedBuilder(
-      animation: _shimmerController,
-      builder: (context, _) {
-        final alpha = 0.05 + (_shimmerController.value * 0.08);
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 14,
-            mainAxisSpacing: 18,
-            childAspectRatio: cardWidth / (cardWidth + 58),
+  /// Skeletonizer placeholder matching the Spotlight Hero banner size and shape
+  Widget _buildSpotlightHeroSkeleton() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+      child: SwarvaSkeletonizer(
+        enabled: true,
+        child: Container(
+          height: 180,
+          decoration: BoxDecoration(
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: AppColors.cardBorder),
           ),
-          itemCount: 6,
-          itemBuilder: (_, __) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  height: cardWidth,
-                  width: cardWidth,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: alpha),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
+          padding: const EdgeInsets.all(16),
+          child: const Row(
+            children: [
+              Bone.square(
+                size: 110,
+                borderRadius: BorderRadius.all(Radius.circular(16)),
+              ),
+              SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Bone.text(fontSize: 11, width: 76),
+                    SizedBox(height: 8),
+                    Bone.text(fontSize: 18, width: 150),
+                    SizedBox(height: 6),
+                    Bone.text(fontSize: 12.5, width: 110),
+                    SizedBox(height: 14),
+                    Bone(
+                      width: 96,
+                      height: 36,
+                      borderRadius: BorderRadius.all(Radius.circular(999)),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
-                Container(
-                  width: cardWidth * 0.72,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: alpha),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Skeletonizer cards matching the exact size and shape of album grid cards
+  Widget _buildSkeletonGrid(double cardWidth) {
+    return SwarvaSkeletonizer(
+      enabled: true,
+      child: GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 14,
+          mainAxisSpacing: 18,
+          childAspectRatio: cardWidth / (cardWidth + 58),
+        ),
+        itemCount: 6,
+        itemBuilder: (_, __) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Bone(
+                height: cardWidth,
+                width: cardWidth,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              const SizedBox(height: 10),
+              Bone.text(fontSize: 13, width: cardWidth * 0.72),
+              const SizedBox(height: 6),
+              Bone.text(fontSize: 11, width: cardWidth * 0.48),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Skeletonizer rows matching the exact size and shape of album list tiles
+  Widget _buildSkeletonList() {
+    return SwarvaSkeletonizer(
+      enabled: true,
+      child: ListView.separated(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        itemCount: 6,
+        separatorBuilder: (_, __) => const SizedBox(height: 2),
+        itemBuilder: (_, __) => const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: [
+              Bone.square(
+                size: 58,
+                borderRadius: BorderRadius.all(Radius.circular(12)),
+              ),
+              SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Bone.text(fontSize: 14, width: 150),
+                    SizedBox(height: 6),
+                    Bone.text(fontSize: 12, width: 105),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                Container(
-                  width: cardWidth * 0.48,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: alpha * 0.8),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-      },
+              ),
+              SizedBox(width: 10),
+              Bone.circle(size: 32),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -1924,15 +2045,12 @@ class _AlbumsScreenState extends State<AlbumsScreen>
         ? '${album.trackCount} ${album.trackCount == 1 ? 'track' : 'tracks'} • Playlist'
         : subtitleParts.join(' • ');
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: ValueKey('album_card_${album.id}'),
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => _openAlbumDetails(album, audio),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    return PressableCard(
+      key: ValueKey('album_card_${album.id}'),
+      onTap: () => _openAlbumDetails(album, audio),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
             Container(
               width: cardWidth,
               height: cardWidth,
@@ -2102,7 +2220,6 @@ class _AlbumsScreenState extends State<AlbumsScreen>
             ),
           ],
         ),
-      ),
     );
   }
 
@@ -2121,18 +2238,18 @@ class _AlbumsScreenState extends State<AlbumsScreen>
       if (album.year != null && album.year!.trim().isNotEmpty) album.year!.trim(),
     ];
 
-    return Material(
-      color: isActive
-          ? AppColors.primary.withValues(alpha: 0.12)
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        key: ValueKey('album_card_${album.id}'),
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => _openAlbumDetails(album, audio),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(
+    return PressableCard(
+      key: ValueKey('album_card_${album.id}'),
+      onTap: () => _openAlbumDetails(album, audio),
+      child: Container(
+        decoration: BoxDecoration(
+          color: isActive
+              ? AppColors.primary.withValues(alpha: 0.12)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(
             children: [
               Container(
                 width: 58,
@@ -2213,7 +2330,6 @@ class _AlbumsScreenState extends State<AlbumsScreen>
               ),
             ],
           ),
-        ),
       ),
     );
   }
@@ -2274,6 +2390,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final audio = context.watch<AudioProvider>();
     final personalPlaylists = _getPersonalPlaylists(audio);
     final albums = _getCatalogAlbums(audio);
@@ -2282,9 +2399,11 @@ class _AlbumsScreenState extends State<AlbumsScreen>
 
     final bottomInset =
         72.0 + 64.0 + MediaQuery.of(context).padding.bottom + 28.0;
+    final showAlbumSkeleton =
+        _isLoadingDynamicAlbums && _dynamicAlbums.isEmpty && !isMyRecords;
     final AlbumData? heroAlbum = albums.isNotEmpty ? albums.first : null;
     final showHero =
-        _filterQuery.isEmpty && heroAlbum != null && !_isLoadingDynamicAlbums;
+        _filterQuery.isEmpty && heroAlbum != null && !showAlbumSkeleton;
     final showPersonalShelf = _filterQuery.isEmpty &&
         !isMyRecords &&
         personalPlaylists.isNotEmpty;
@@ -2414,8 +2533,11 @@ class _AlbumsScreenState extends State<AlbumsScreen>
               // Genre & Mood Filter Pills
               _buildCategoryPills(),
 
-              // Featured Album Spotlight Hero (never hijacked by empty playlists)
-              if (showHero) _buildSpotlightHero(context, heroAlbum, audio),
+              // Featured Album Spotlight Hero (skeleton only when uncached & loading)
+              if (showAlbumSkeleton && _filterQuery.isEmpty)
+                _buildSpotlightHeroSkeleton()
+              else if (showHero)
+                _buildSpotlightHero(context, heroAlbum, audio),
 
               // Personal Playlists Horizontal Shelf
               if (showPersonalShelf)
@@ -2496,8 +2618,10 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                   final double cardWidth =
                       ((safeWidth - 46) / 2).clamp(120.0, 260.0);
 
-                  if (_isLoadingDynamicAlbums && albums.isEmpty) {
-                    return _buildSkeletonGrid(cardWidth);
+                  if (showAlbumSkeleton) {
+                    return _isGridView
+                        ? _buildSkeletonGrid(cardWidth)
+                        : _buildSkeletonList();
                   }
 
                   if (albums.isEmpty) {

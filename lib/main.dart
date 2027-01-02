@@ -11,6 +11,7 @@ import 'providers/auth_provider.dart';
 import 'features/listen_together/providers/room_provider.dart';
 import 'core/network/app_http_client.dart';
 import 'core/services/supabase_service.dart';
+import 'core/services/hive_cache_service.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/mood_recommendation_engine.dart';
 import 'core/utils/app_logger.dart';
@@ -172,7 +173,10 @@ class _MusicAppBootstrapState extends State<MusicAppBootstrap> {
       debugPrint('[Startup] NotificationService initialization failed: $e\n$stack');
     }
 
-    // 3. Initialize AI Services & persistent settings
+    // 3. Initialize AI Services, Hive cache & persistent settings
+    try {
+      await HiveCacheService.init();
+    } catch (_) {}
     try {
       await MoodRecommendationEngine.initApiKey();
     } catch (_) {}

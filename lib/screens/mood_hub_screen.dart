@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../features/music/models/music_models.dart';
 import '../providers/audio_provider.dart';
 import '../core/services/mood_recommendation_engine.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radii.dart';
+import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/app_shadows.dart';
 import '../widgets/generated_cover_art.dart';
 import '../widgets/cascading_artwork.dart';
 import '../widgets/twilight_scene_background.dart';
 import '../widgets/app_profile_avatar.dart';
+import '../widgets/swarva_skeleton.dart';
 
 /// Full-Screen AI Mood & Vibe Recommendation Hub (Issue 7 - Step 1 & 2)
 /// Designed strictly in the Twilight Calm design system:
@@ -24,7 +27,11 @@ class MoodHubScreen extends StatefulWidget {
   State<MoodHubScreen> createState() => _MoodHubScreenState();
 }
 
-class _MoodHubScreenState extends State<MoodHubScreen> {
+class _MoodHubScreenState extends State<MoodHubScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   final TextEditingController _customVibeController = TextEditingController();
   final Set<String> _selectedMoodIds = {'chill'};
   MoodContentStyle _selectedStyle = MoodContentStyle.all;
@@ -145,6 +152,7 @@ class _MoodHubScreenState extends State<MoodHubScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final audio = context.read<AudioProvider>();
 
     return Scaffold(
@@ -168,27 +176,27 @@ class _MoodHubScreenState extends State<MoodHubScreen> {
               children: [
                 // 1. Header with Glowing AI Companion Avatar & Profile
                 _buildHeader(),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.lg),
 
                 // 2. Instant 1-Tap Presets (Eliminating Choice Paralysis)
                 _buildInstantPresets(audio),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppSpacing.sectionSpacing),
 
                 // 3. Multi-Select Mixable Mood Grid
                 _buildMoodChipsSection(),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppSpacing.sectionSpacing),
 
                 // 3. Custom Vibe Prompt Input
                 _buildCustomPromptInput(),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.lg),
 
                 // 4. Content Style Selector (Music, Stories, Podcasts, Ambient)
                 _buildStyleSelector(),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppSpacing.lg),
 
                 // 5. Generate Action Button
                 _buildGenerateButton(),
-                const SizedBox(height: 24),
+                const SizedBox(height: AppSpacing.sectionSpacing),
 
                 // 6. Generated Mix Results or Shimmer
                 if (_isGenerating)
@@ -594,17 +602,30 @@ class _MoodHubScreenState extends State<MoodHubScreen> {
   }
 
   Widget _buildLoadingShimmer() {
-    return Column(
-      children: List.generate(4, (_) {
-        return Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          height: 64,
-          decoration: BoxDecoration(
-            color: AppColors.surface1.withValues(alpha: 0.5),
-            borderRadius: AppRadii.borderMedium,
-          ),
-        );
-      }),
+    return SwarvaSkeletonizer(
+      enabled: true,
+      child: Column(
+        children: List.generate(4, (_) {
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              color: AppColors.surface1,
+              borderRadius: AppRadii.borderMedium,
+              border: Border.all(color: AppColors.surface2),
+            ),
+            child: const ListTile(
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              leading: Bone.square(
+                size: 44,
+                borderRadius: BorderRadius.all(Radius.circular(8)),
+              ),
+              title: Bone.text(fontSize: 14, width: 160),
+              subtitle: Bone.text(fontSize: 12, width: 105),
+              trailing: Bone.circle(size: 24),
+            ),
+          );
+        }),
+      ),
     );
   }
 

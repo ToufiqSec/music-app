@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/app_radii.dart';
@@ -8,6 +9,7 @@ import '../theme/app_spacing.dart';
 import '../providers/auth_provider.dart';
 import '../providers/audio_provider.dart';
 import '../core/services/supabase_service.dart';
+import '../core/services/artwork_resolver.dart';
 import '../core/services/app_update_service.dart';
 import '../core/services/audio_cache_service.dart';
 import '../core/services/taste_engine.dart';
@@ -376,12 +378,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: Center(
                   child: auth.avatarUrl.isNotEmpty
                       ? ClipOval(
-                          child: Image.network(
-                            auth.avatarUrl,
+                          child: CachedNetworkImage(
+                            imageUrl: auth.avatarUrl,
                             width: 60,
                             height: 60,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const Icon(Icons.person, color: Colors.white, size: 32),
+                            memCacheWidth: 120,
+                            memCacheHeight: 120,
+                            errorWidget: (_, __, ___) => const Icon(Icons.person, color: Colors.white, size: 32),
                           ),
                         )
                       : Text(
@@ -593,18 +597,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           return ListTile(
                             leading: ClipRRect(
                               borderRadius: AppRadii.borderSmall,
-                              child: Image.network(
-                                track.thumbnailUrl,
-                                width: 44,
-                                height: 44,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Container(
-                                  width: 44,
-                                  height: 44,
-                                  color: AppColors.surface2,
-                                  child: const Icon(Icons.music_note, color: AppColors.primarySoft),
-                                ),
-                              ),
+                              child: track.thumbnailUrl.trim().isNotEmpty
+                                  ? Transform.scale(
+                                      scale: ArtworkResolver.needsLetterboxCrop(
+                                              track.thumbnailUrl)
+                                          ? ArtworkResolver.letterboxCropScale
+                                          : 1.0,
+                                      child: CachedNetworkImage(
+                                        imageUrl: track.thumbnailUrl,
+                                        width: 44,
+                                        height: 44,
+                                        fit: BoxFit.cover,
+                                        memCacheWidth: 100,
+                                        memCacheHeight: 100,
+                                        errorWidget: (_, __, ___) => Container(
+                                          width: 44,
+                                          height: 44,
+                                          color: AppColors.surface2,
+                                          child: const Icon(Icons.music_note,
+                                              color: AppColors.primarySoft),
+                                        ),
+                                      ),
+                                    )
+                                  : Container(
+                                      width: 44,
+                                      height: 44,
+                                      color: AppColors.surface2,
+                                      child: const Icon(Icons.music_note, color: AppColors.primarySoft),
+                                    ),
                             ),
                             title: Text(track.title, style: AppTextStyles.bodyMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
                             subtitle: Text(track.artist, style: AppTextStyles.caption, maxLines: 1, overflow: TextOverflow.ellipsis),

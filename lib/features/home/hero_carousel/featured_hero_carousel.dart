@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_motion.dart';
+import '../../../widgets/swarva_skeleton.dart';
 import '../../music/models/music_models.dart';
 import 'featured_hero_selector.dart';
 import 'hero_carousel_card.dart';
@@ -363,7 +365,7 @@ class _HeroPageIndicator extends StatelessWidget {
 }
 
 /// Same-height shimmer placeholder card preventing layout jumps while loading.
-class _HeroCarouselLoadingSkeleton extends StatefulWidget {
+class _HeroCarouselLoadingSkeleton extends StatelessWidget {
   final double height;
   final double width;
 
@@ -374,104 +376,58 @@ class _HeroCarouselLoadingSkeleton extends StatefulWidget {
   });
 
   @override
-  State<_HeroCarouselLoadingSkeleton> createState() =>
-      _HeroCarouselLoadingSkeletonState();
-}
-
-class _HeroCarouselLoadingSkeletonState
-    extends State<_HeroCarouselLoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1100),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final cardWidth = (widget.width * FeaturedHeroCarousel.viewportFraction)
-        .clamp(240.0, widget.width - 32);
+    final cardWidth = (width * FeaturedHeroCarousel.viewportFraction)
+        .clamp(240.0, width - 32);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Center(
-          child: AnimatedBuilder(
-            animation: _controller,
-            builder: (context, _) {
-              final shimmerAlpha = 0.55 + (_controller.value * 0.35);
-              return Opacity(
-                opacity: shimmerAlpha,
-                child: Container(
-                  width: cardWidth,
-                  height: widget.height,
-                  decoration: BoxDecoration(
-                    color: AppColors.surface1,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: AppColors.cardBorder),
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFFFFFFF), Color(0xFFE0F2FE)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              width: cardWidth * 0.56,
-                              height: 18,
-                              decoration: BoxDecoration(
-                                color: AppColors.surface3,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Container(
-                              width: cardWidth * 0.36,
-                              height: 12,
-                              decoration: BoxDecoration(
-                                color: AppColors.surface3.withValues(alpha: 0.7),
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppColors.surface3,
-                        ),
-                      ),
-                    ],
-                  ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Center(
+            child: SwarvaSkeletonizer(
+              enabled: true,
+              child: Container(
+                width: cardWidth,
+                height: height,
+                decoration: BoxDecoration(
+                  color: AppColors.surface1,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: AppColors.cardBorder),
                 ),
-              );
-            },
+                padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Bone.text(
+                            words: 2,
+                            fontSize: 18,
+                            width: cardWidth * 0.56,
+                          ),
+                          const SizedBox(height: 8),
+                          Bone.text(
+                            words: 2,
+                            fontSize: 12,
+                            width: cardWidth * 0.36,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Bone.circle(size: 46),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         const SizedBox(height: 11),
       ],
     );

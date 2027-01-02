@@ -8,6 +8,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../providers/audio_provider.dart';
 import '../core/services/audio_cache_service.dart';
 import '../core/services/artwork_palette_service.dart';
+import '../core/services/artwork_resolver.dart';
 import '../core/services/curated_tracks.dart';
 import '../core/services/lyrics_service.dart';
 import '../core/services/lyrics_transliteration_service.dart';
@@ -249,19 +250,16 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(26),
-                        child: Transform.scale(
-                          scale: 1.08,
-                          child: CascadingArtwork(
-                            key: ValueKey('hero_art_${track.id}_${track.thumbnailUrl}'),
-                            trackId: track.id,
-                            imageUrl: track.thumbnailUrl,
-                            title: track.title,
-                            artist: track.artist,
-                            width: heroSize,
-                            height: heroSize,
-                            borderRadius: BorderRadius.circular(26),
-                            fit: BoxFit.cover,
-                          ),
+                        child: CascadingArtwork(
+                          key: ValueKey('hero_art_${track.id}_${track.thumbnailUrl}'),
+                          trackId: track.id,
+                          imageUrl: track.thumbnailUrl,
+                          title: track.title,
+                          artist: track.artist,
+                          width: heroSize,
+                          height: heroSize,
+                          borderRadius: BorderRadius.circular(26),
+                          fit: BoxFit.cover,
                         ),
                       ),
                     ),
@@ -838,17 +836,37 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                       CachedNetworkImage(
                         imageUrl: artistProfile.imageUrl,
                         fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => CachedNetworkImage(
-                          imageUrl: track.thumbnailUrl,
-                          fit: BoxFit.cover,
-                          errorWidget: (_, __, ___) => Container(color: _palette.dominant),
+                        memCacheWidth: 800,
+                        memCacheHeight: 360,
+                        errorWidget: (_, __, ___) => ClipRect(
+                          child: Transform.scale(
+                            scale: ArtworkResolver.needsLetterboxCrop(track.thumbnailUrl)
+                                ? ArtworkResolver.letterboxCropScale
+                                : 1.0,
+                            child: CachedNetworkImage(
+                              imageUrl: track.thumbnailUrl,
+                              fit: BoxFit.cover,
+                              memCacheWidth: 800,
+                              memCacheHeight: 360,
+                              errorWidget: (_, __, ___) => Container(color: _palette.dominant),
+                            ),
+                          ),
                         ),
                       )
                     else if (track.thumbnailUrl.isNotEmpty)
-                      CachedNetworkImage(
-                        imageUrl: track.thumbnailUrl,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => Container(color: _palette.dominant),
+                      ClipRect(
+                        child: Transform.scale(
+                          scale: ArtworkResolver.needsLetterboxCrop(track.thumbnailUrl)
+                              ? ArtworkResolver.letterboxCropScale
+                              : 1.0,
+                          child: CachedNetworkImage(
+                            imageUrl: track.thumbnailUrl,
+                            fit: BoxFit.cover,
+                            memCacheWidth: 800,
+                            memCacheHeight: 360,
+                            errorWidget: (_, __, ___) => Container(color: _palette.dominant),
+                          ),
+                        ),
                       )
                     else
                       Container(color: _palette.dominant),

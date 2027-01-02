@@ -42,6 +42,22 @@ class ArtworkResolver {
         : (track.thumbnail.isNotEmpty ? track.thumbnail : '');
     return resolveArtwork(raw);
   }
+
+  /// Scale factor applied inside a clipped `BoxFit.cover` box to crop
+  /// YouTube's baked-in 4:3 letterbox bars (`480x360` -> `480x270` active frame).
+  static const double letterboxCropScale = 1.35;
+
+  /// Returns true for 4:3 YouTube thumbnail variants (`hqdefault`, `sddefault`,
+  /// `default`) that include horizontal black letterbox bars top and bottom.
+  static bool needsLetterboxCrop(String url) {
+    final lower = url.toLowerCase();
+    if (!lower.contains('ytimg.com') && !lower.contains('youtube.com')) {
+      return false;
+    }
+    return lower.contains('/hqdefault.jpg') ||
+        lower.contains('/sddefault.jpg') ||
+        lower.contains('/default.jpg');
+  }
 }
 
 /// Unified App Image Thumbnail Widget with error and loading fallbacks (Issue 5).

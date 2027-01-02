@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../core/services/artwork_resolver.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radii.dart';
 
@@ -154,10 +155,19 @@ class GeneratedCoverArt extends StatelessWidget {
             if (thumbnailUrl != null && thumbnailUrl!.isNotEmpty)
               Opacity(
                 opacity: 0.38,
-                child: CachedNetworkImage(
-                  imageUrl: thumbnailUrl!,
-                  fit: BoxFit.cover,
-                  errorWidget: (_, __, ___) => const SizedBox(),
+                child: ClipRect(
+                  child: Transform.scale(
+                    scale: ArtworkResolver.needsLetterboxCrop(thumbnailUrl!)
+                        ? ArtworkResolver.letterboxCropScale
+                        : 1.0,
+                    child: CachedNetworkImage(
+                      imageUrl: thumbnailUrl!,
+                      fit: BoxFit.cover,
+                      memCacheWidth: size.isFinite ? (size * 2).round().clamp(120, 600) : 280,
+                      memCacheHeight: size.isFinite ? (size * 2).round().clamp(120, 600) : 280,
+                      errorWidget: (_, __, ___) => const SizedBox(),
+                    ),
+                  ),
                 ),
               ),
 

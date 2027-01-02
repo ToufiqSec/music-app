@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 import '../providers/audio_provider.dart';
 import '../core/services/curated_tracks.dart';
 import '../features/music/models/music_models.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radii.dart';
+import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/app_shadows.dart';
 import '../theme/app_motion.dart';
@@ -21,6 +23,8 @@ import '../widgets/generated_cover_art.dart';
 import '../widgets/cascading_artwork.dart';
 import '../widgets/swarva_brand_logo.dart';
 import '../widgets/frosted_glass_surface.dart';
+import '../widgets/swarva_skeleton.dart';
+import '../widgets/pressable_card.dart';
 import '../core/services/app_update_service.dart';
 import '../core/services/artwork_resolver.dart';
 import 'search_screen.dart';
@@ -213,13 +217,18 @@ class _HomeDiscoveryView extends StatefulWidget {
   State<_HomeDiscoveryView> createState() => _HomeDiscoveryViewState();
 }
 
-class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBindingObserver {
+class _HomeDiscoveryViewState extends State<_HomeDiscoveryView>
+    with WidgetsBindingObserver, AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   String _activeFilter = 'All';
   bool _isLoadingContent = false;
   Timer? _greetingRefreshTimer;
   Timer? _cacheSaveDebounceTimer;
   int _contentLoadEpoch = 0;
   String? _lastShownPlaybackError;
+  final Set<String> _refreshedFiltersThisSession = {};
 
   List<YoutubeTrack> _quickPickTracks = [];
   List<YoutubeTrack> _carousel1Tracks = [];
@@ -280,14 +289,16 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
     super.dispose();
   }
 
-  Future<void> _loadDynamicContent() async {
+  Future<void> _loadDynamicContent({bool forceRefresh = false}) async {
     if (!mounted) return;
+    final requestedFilter = _activeFilter;
 
-    // Phase 5: 10-Minute Stale-While-Revalidate Cache
+    // Show Hive-cached Home sections immediately, then refresh silently in the background.
     await HomeSectionCacheStore.init();
-    final cached = HomeSectionCacheStore.getCached(_activeFilter);
+    final cached = HomeSectionCacheStore.getCached(requestedFilter);
+    final hasCached = cached != null;
     if (cached != null) {
-      if (mounted) {
+      if (mounted && _activeFilter == requestedFilter) {
         setState(() {
           if (cached.quickPicks.isNotEmpty) _quickPickTracks = cached.quickPicks;
           if (cached.carousel1.isNotEmpty) _carousel1Tracks = cached.carousel1;
@@ -299,10 +310,12 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
           _isLoadingContent = false;
         });
       }
-      if (!cached.isExpired) {
-        return; // Fresh cache, skip expensive network requests
+      if (!forceRefresh &&
+          _refreshedFiltersThisSession.contains(requestedFilter) &&
+          !cached.isExpired) {
+        return; // Already refreshed this session and still fresh.
       }
-    } else {
+    } else if (mounted && _activeFilter == requestedFilter) {
       setState(() => _isLoadingContent = true);
     }
 
@@ -416,6 +429,12 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
     }
 
     final epoch = ++_contentLoadEpoch;
+    final hasAnySectionData = hasCached;
+
+    void markRefreshed() {
+      _refreshedFiltersThisSession.add(requestedFilter);
+      _saveCurrentCache();
+    }
 
     try {
       // Parallel stream loading: Each section renders immediately as soon as its data arrives
@@ -427,7 +446,9 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             _isLoadingContent = false;
           });
           _prefetchNextImages(_quickPickTracks, 4);
-          _saveCurrentCache();
+          markRefreshed();
+        } else if (!hasAnySectionData) {
+          setState(() => _isLoadingContent = false);
         }
       }).catchError((_) => <YoutubeTrack>[]);
 
@@ -439,7 +460,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             _isLoadingContent = false;
           });
           _prefetchNextImages(_carousel1Tracks, 6);
-          _saveCurrentCache();
+          markRefreshed();
         }
       }).catchError((_) => <YoutubeTrack>[]);
 
@@ -459,7 +480,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             _carousel2Tracks = TasteEngine.rerankSearchResults(res).take(20).toList();
           });
           _prefetchNextImages(_carousel2Tracks, 6);
-          _saveCurrentCache();
+          markRefreshed();
         }
       }).catchError((_) => <YoutubeTrack>[]);
 
@@ -470,7 +491,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             _carousel3Tracks = TasteEngine.rerankSearchResults(res).take(20).toList();
           });
           _prefetchNextImages(_carousel3Tracks, 6);
-          _saveCurrentCache();
+          markRefreshed();
         }
       }).catchError((_) => <YoutubeTrack>[]);
 
@@ -481,7 +502,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             _carousel4Tracks = TasteEngine.rerankSearchResults(res).take(20).toList();
           });
           _prefetchNextImages(_carousel4Tracks, 6);
-          _saveCurrentCache();
+          markRefreshed();
         }
       }).catchError((_) => <YoutubeTrack>[]);
 
@@ -492,7 +513,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             _carousel5Tracks = TasteEngine.rerankSearchResults(res).take(20).toList();
           });
           _prefetchNextImages(_carousel5Tracks, 6);
-          _saveCurrentCache();
+          markRefreshed();
         }
       }).catchError((_) => <YoutubeTrack>[]);
 
@@ -503,7 +524,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             _carousel6Tracks = TasteEngine.rerankSearchResults(res).take(20).toList();
           });
           _prefetchNextImages(_carousel6Tracks, 6);
-          _saveCurrentCache();
+          markRefreshed();
         }
       }).catchError((_) => <YoutubeTrack>[]);
     } catch (_) {
@@ -624,6 +645,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final audioProvider = context.watch<AudioProvider>();
     final authProvider = context.watch<AuthProvider>();
 
@@ -660,7 +682,8 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
 
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final hasActiveTrack = audioProvider.currentTrack != null;
-    final dynamicBottomPadding = 64.0 + (hasActiveTrack ? 80.0 : 0.0) + bottomInset + 56.0;
+    final dynamicBottomPadding =
+        68.0 + (hasActiveTrack ? 80.0 : 0.0) + bottomInset + AppSpacing.xl;
 
     final screenWidth = MediaQuery.of(context).size.width;
     final desktopPad = screenWidth > 1020 ? (screenWidth - 1020) / 2 : 0.0;
@@ -672,14 +695,14 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
           desktopPad,
           0,
           desktopPad,
-          dynamicBottomPadding.clamp(240.0, 360.0),
+          dynamicBottomPadding,
         ),
         children: [
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.lg),
 
           // 1. Top Header Bar (Refined SWARVA Brand Mark + Balanced Action Controls)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            padding: AppSpacing.screenPadding,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -694,14 +717,14 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppSpacing.sm),
 
                 // Top Action Group (Listen Together, Notifications, Moods & Genres, Profile Avatar)
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const ListenTogetherButton(),
-                    const SizedBox(width: 7),
+                    const SizedBox(width: AppSpacing.sm),
                     Stack(
                       clipBehavior: Clip.none,
                       children: [
@@ -737,7 +760,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                         ),
                       ],
                     ),
-                    const SizedBox(width: 7),
+                    const SizedBox(width: AppSpacing.sm),
                     _buildHeaderIconButton(
                       icon: Icons.tune_rounded,
                       tooltip: 'Moods & Genres',
@@ -746,7 +769,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                         widget.onNavigateToTab(2);
                       },
                     ),
-                    const SizedBox(width: 7),
+                    const SizedBox(width: AppSpacing.sm),
                     _buildProfileAvatar(context, authProvider),
                   ],
                 ),
@@ -754,176 +777,189 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.lg),
 
           // Explore Search Bar (Semi-Translucent Frosted Glass Pill + Glowing Sky Wave Button)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: GestureDetector(
+            padding: AppSpacing.screenPadding,
+            child: PressableCard(
               onTap: widget.onNavigateToSearch,
-              child: FrostedGlassSurface(
-                height: 48,
-                blurSigma: 18,
-                topOpacity: 0.46,
-                bottomOpacity: 0.28,
-                borderRadius: BorderRadius.circular(24),
-                padding: const EdgeInsets.only(left: 16, right: 6),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x260A3660),
-                    blurRadius: 18,
-                    offset: Offset(0, 6),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: FrostedGlassSurface(
+                  blurSigma: 18,
+                  topOpacity: 0.46,
+                  bottomOpacity: 0.28,
+                  borderRadius: BorderRadius.circular(24),
+                  padding: const EdgeInsets.only(
+                    left: AppSpacing.lg,
+                    right: AppSpacing.sm,
+                    top: 6,
+                    bottom: 6,
                   ),
-                  BoxShadow(
-                    color: Color(0x180EA5E9),
-                    blurRadius: 12,
-                  ),
-                ],
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.search_rounded,
-                      color: AppColors.swarvaBlack,
-                      size: 20,
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x260A3660),
+                      blurRadius: 18,
+                      offset: Offset(0, 6),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Search songs, artists, podcasts...',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.bodySmall.copyWith(
-                          color: const Color(0xFF334155),
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        widget.onNavigateToTab(2);
-                      },
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            colors: [AppColors.swarvaSkyLight, AppColors.swarvaSkyDeep],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Color(0x660EA5E9),
-                              blurRadius: 14,
-                              offset: Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.graphic_eq_rounded,
-                          color: Colors.white,
-                          size: 19,
-                        ),
-                      ),
+                    BoxShadow(
+                      color: Color(0x180EA5E9),
+                      blurRadius: 12,
                     ),
                   ],
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.search_rounded,
+                        color: AppColors.swarvaBlack,
+                        size: 20,
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          'Search songs, artists, podcasts...',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodySmall.copyWith(
+                            color: const Color(0xFF334155),
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          widget.onNavigateToTab(2);
+                        },
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              colors: [AppColors.swarvaSkyLight, AppColors.swarvaSkyDeep],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Color(0x660EA5E9),
+                                blurRadius: 14,
+                                offset: Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.graphic_eq_rounded,
+                            color: Colors.white,
+                            size: 19,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
 
-          const SizedBox(height: 15),
+          const SizedBox(height: AppSpacing.lg),
 
-          // 2. Filter / Mood Chips (Black Active Pill, Soft Ice-Blue Inactive Pills)
-          SizedBox(
-            height: 38,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              scrollDirection: Axis.horizontal,
-              itemCount: _filters.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
+          // 2. Filter / Mood Chips (Adaptive height, Black Active Pill, Frosted Inactive Pills)
+          SingleChildScrollView(
+            padding: AppSpacing.screenPadding,
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: List.generate(_filters.length, (index) {
                 final filter = _filters[index];
                 final isSelected = filter == _activeFilter;
-                return GestureDetector(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    setState(() {
-                      if (_activeFilter != filter) {
-                        _activeFilter = filter;
-                        final nextCached = HomeSectionCacheStore.getCached(filter);
-                        _quickPickTracks = nextCached?.quickPicks ?? [];
-                        _carousel1Tracks = nextCached?.carousel1 ?? [];
-                        _carousel2Tracks = nextCached?.carousel2 ?? [];
-                        _carousel3Tracks = nextCached?.carousel3 ?? [];
-                        _carousel4Tracks = nextCached?.carousel4 ?? [];
-                        _carousel5Tracks = nextCached?.carousel5 ?? [];
-                        _carousel6Tracks = nextCached?.carousel6 ?? [];
-                      }
-                    });
-                    _loadDynamicContent();
-                  },
-                  child: AnimatedContainer(
-                    duration: AppMotion.durationFast,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppColors.swarvaBlack
-                          : Colors.white.withValues(alpha: 0.36),
-                      borderRadius: AppRadii.borderPill,
-                      border: Border.all(
+                return Padding(
+                  padding: EdgeInsets.only(
+                    right: index == _filters.length - 1 ? 0 : AppSpacing.sm,
+                  ),
+                  child: PressableCard(
+                    onTap: () {
+                      setState(() {
+                        if (_activeFilter != filter) {
+                          _activeFilter = filter;
+                          final nextCached = HomeSectionCacheStore.getCached(filter);
+                          _quickPickTracks = nextCached?.quickPicks ?? [];
+                          _carousel1Tracks = nextCached?.carousel1 ?? [];
+                          _carousel2Tracks = nextCached?.carousel2 ?? [];
+                          _carousel3Tracks = nextCached?.carousel3 ?? [];
+                          _carousel4Tracks = nextCached?.carousel4 ?? [];
+                          _carousel5Tracks = nextCached?.carousel5 ?? [];
+                          _carousel6Tracks = nextCached?.carousel6 ?? [];
+                        }
+                      });
+                      _loadDynamicContent();
+                    },
+                    child: AnimatedContainer(
+                      duration: AppMotion.durationFast,
+                      constraints: const BoxConstraints(minHeight: 38),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm,
+                      ),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
                         color: isSelected
                             ? AppColors.swarvaBlack
-                            : Colors.white.withValues(alpha: 0.74),
-                        width: 1.05,
-                      ),
-                      boxShadow: [
-                        if (isSelected)
-                          const BoxShadow(
-                            color: Color(0x3D0B0F17),
-                            blurRadius: 10,
-                            offset: Offset(0, 3),
-                          )
-                        else
-                          const BoxShadow(
-                            color: Color(0x1A0A3660),
-                            blurRadius: 8,
-                            offset: Offset(0, 2),
-                          ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (filter != 'All') ...[
-                          Icon(
-                            _filterChipIcon(filter),
-                            size: 14,
-                            color: isSelected ? Colors.white : AppColors.swarvaBlack,
-                          ),
-                          const SizedBox(width: 5),
-                        ],
-                        Text(
-                          filter,
-                          style: AppTextStyles.bodySmall.copyWith(
-                            color: isSelected ? Colors.white : AppColors.swarvaBlack,
-                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                            fontSize: 12.5,
-                          ),
+                            : Colors.white.withValues(alpha: 0.36),
+                        borderRadius: AppRadii.borderPill,
+                        border: Border.all(
+                          color: isSelected
+                              ? AppColors.swarvaBlack
+                              : Colors.white.withValues(alpha: 0.74),
+                          width: 1.05,
                         ),
-                      ],
+                        boxShadow: [
+                          if (isSelected)
+                            const BoxShadow(
+                              color: Color(0x3D0B0F17),
+                              blurRadius: 10,
+                              offset: Offset(0, 3),
+                            )
+                          else
+                            const BoxShadow(
+                              color: Color(0x1A0A3660),
+                              blurRadius: 8,
+                              offset: Offset(0, 2),
+                            ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (filter != 'All') ...[
+                            Icon(
+                              _filterChipIcon(filter),
+                              size: 14,
+                              color: isSelected ? Colors.white : AppColors.swarvaBlack,
+                            ),
+                            const SizedBox(width: 5),
+                          ],
+                          Text(
+                            filter,
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: isSelected ? Colors.white : AppColors.swarvaBlack,
+                              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 );
-              },
+              }),
             ),
           ),
 
-          const SizedBox(height: 18),
+          const SizedBox(height: AppSpacing.xl),
 
           // 2. Auto-Advancing Featured Hero Slider (2s interval, pauses on user swipe, never auto-plays audio)
           if (_activeFilter == 'All') ...[
@@ -943,18 +979,18 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                 );
               },
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.sectionSpacing),
 
-            // Fresh New Music Carousel (Section 2 from 3rd reference UI)
+            // Fresh New Music Carousel
             _buildHomeSection(
               title: 'Fresh New Music',
               tracks: CuratedTracks.freshPicksTracks,
               audioProvider: audioProvider,
             ),
 
-            // Recently Played (Section 3 from 3rd reference UI - vertical items)
+            // Recently Played
             _buildRecentlyPlayedList(audioProvider),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.sectionSpacing),
           ] else if (_activeFilter == 'Sunday Suspense') ...[
             FeaturedHeroCarousel(
               key: const ValueKey('hero_carousel_Sunday_Suspense'),
@@ -964,7 +1000,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                 audioProvider.playTrack(track, queue);
               },
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.sectionSpacing),
           ] else ...[
             FeaturedHeroCarousel(
               key: ValueKey('hero_carousel_$_activeFilter'),
@@ -974,28 +1010,28 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                 audioProvider.playTrack(track, queue);
               },
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.sectionSpacing),
           ],
 
-          // 5. Jump Back In (Section 4 - Improved 2x3 White Glass Cards)
+          // 5. Jump Back In (2x3 Frosted Glass Grid)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            padding: AppSpacing.screenPadding,
             child: _buildSectionHeading(
               _activeFilter == 'All' ? 'Jump Back In' : '$_activeFilter Mixes',
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sectionTitleToContent),
 
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            padding: AppSpacing.screenPadding,
             child: _buildQuickPickGrid(context, audioProvider),
           ),
 
-          const SizedBox(height: 28),
+          const SizedBox(height: AppSpacing.sectionSpacing),
 
           // 6. Horizontal Circle Row ("Recommended Artists")
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            padding: AppSpacing.screenPadding,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -1018,14 +1054,11 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.sectionTitleToContent),
 
-          SizedBox(
-            height: 110,
-            child: _buildArtistCirclesRow(audioProvider),
-          ),
+          _buildArtistCirclesRow(audioProvider),
 
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpacing.sectionSpacing),
 
           // Home Recommendation Sections
           if (_activeFilter == 'All') ...[
@@ -1142,32 +1175,28 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
       label: tooltip,
       child: Tooltip(
         message: tooltip,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
+        child: PressableCard(
+          onTap: onTap,
+          child: FrostedGlassSurface(
+            width: 38,
+            height: 38,
+            blurSigma: 14,
+            topOpacity: 0.48,
+            bottomOpacity: 0.26,
             borderRadius: BorderRadius.circular(19),
-            child: FrostedGlassSurface(
-              width: 38,
-              height: 38,
-              blurSigma: 14,
-              topOpacity: 0.48,
-              bottomOpacity: 0.26,
-              borderRadius: BorderRadius.circular(19),
-              showTopSpecular: false,
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x240A3660),
-                  blurRadius: 12,
-                  offset: Offset(0, 4),
-                ),
-              ],
-              child: Center(
-                child: Icon(
-                  icon,
-                  color: AppColors.swarvaBlack,
-                  size: 19,
-                ),
+            showTopSpecular: false,
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x240A3660),
+                blurRadius: 12,
+                offset: Offset(0, 4),
+              ),
+            ],
+            child: Center(
+              child: Icon(
+                icon,
+                color: AppColors.swarvaBlack,
+                size: 19,
               ),
             ),
           ),
@@ -1213,6 +1242,8 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
           width: targetSize,
           height: targetSize,
           fit: BoxFit.cover,
+          memCacheWidth: (targetSize * 2).round(),
+          memCacheHeight: (targetSize * 2).round(),
           placeholder: (_, __) => Center(child: fallbackContent),
           errorWidget: (_, __, ___) => Center(child: fallbackContent),
         ),
@@ -1226,41 +1257,37 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
       label: 'Profile',
       child: Tooltip(
         message: 'Profile',
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(targetSize / 2),
-            onTap: () {
-              if (isAuthenticated) {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
-                );
-              } else {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const LoginScreen()),
-                );
-              }
-            },
-            child: Container(
-              width: targetSize,
-              height: targetSize,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.surface1,
-                border: Border.all(
-                  color: AppColors.swarvaSky,
-                  width: 1.8,
-                ),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x1F0EA5E9),
-                    blurRadius: 8,
-                    offset: Offset(0, 2),
-                  ),
-                ],
+        child: PressableCard(
+          onTap: () {
+            if (isAuthenticated) {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const ProfileScreen()),
+              );
+            } else {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const LoginScreen()),
+              );
+            }
+          },
+          child: Container(
+            width: targetSize,
+            height: targetSize,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.surface1,
+              border: Border.all(
+                color: AppColors.swarvaSky,
+                width: 1.8,
               ),
-              child: content,
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x1F0EA5E9),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ],
             ),
+            child: content,
           ),
         ),
       ),
@@ -1329,11 +1356,8 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
               final track = history[index];
               final isPlayingThis = audioProvider.currentTrack?.id == track.id;
 
-              return GestureDetector(
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  audioProvider.playTrack(track, history);
-                },
+              return PressableCard(
+                onTap: () => audioProvider.playTrack(track, history),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
@@ -1440,12 +1464,14 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
     if (displayTracks.isEmpty) {
       return _isLoadingContent ? _buildSkeletonHomeSection(title: title) : const SizedBox.shrink();
     }
+    final cardWidth = AppSpacing.adaptiveCardWidth(MediaQuery.sizeOf(context).width);
+    final cardHeight = AppSpacing.adaptiveCardHeight(cardWidth);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+          padding: AppSpacing.screenPadding,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -1460,9 +1486,9 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                   button: true,
                   label: 'See all $title',
                   child: Container(
-                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 40),
                     alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -1487,21 +1513,23 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.sectionTitleToContent),
         SizedBox(
-          height: 190,
+          height: cardHeight,
           child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: AppSpacing.screenPadding,
             scrollDirection: Axis.horizontal,
             cacheExtent: 600.0,
             physics: const BouncingScrollPhysics(),
             itemCount: displayTracks.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.cardGap),
             itemBuilder: (context, index) {
               final track = displayTracks[index];
               return ContentCard(
                 key: ValueKey('card_${track.id}'),
                 trackId: track.id,
+                width: cardWidth,
+                height: cardHeight,
                 title: track.title,
                 subtitle: track.artist,
                 imageUrl: track.thumbnailUrl,
@@ -1513,79 +1541,68 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             },
           ),
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: AppSpacing.sectionSpacing),
       ],
     );
   }
 
   Widget _buildSkeletonHomeSection({required String title}) {
+    final cardWidth = AppSpacing.adaptiveCardWidth(MediaQuery.sizeOf(context).width);
+    final cardHeight = AppSpacing.adaptiveCardHeight(cardWidth);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.h3.copyWith(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+          padding: AppSpacing.screenPadding,
+          child: _buildSectionHeading(title),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.sectionTitleToContent),
         SizedBox(
-          height: 180,
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            scrollDirection: Axis.horizontal,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: 4,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, index) => SizedBox(
-              width: 156,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 156,
-                    height: 112,
-                    decoration: BoxDecoration(
-                      color: AppColors.surface1,
-                      borderRadius: AppRadii.borderMedium,
-                      gradient: LinearGradient(
-                        colors: [
-                          AppColors.surface2,
-                          AppColors.surface1.withValues(alpha: 0.5),
+          height: cardHeight,
+          child: SwarvaSkeletonizer(
+            enabled: true,
+            child: ListView.separated(
+              padding: AppSpacing.screenPadding,
+              scrollDirection: Axis.horizontal,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: 4,
+              separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.cardGap),
+              itemBuilder: (_, __) => Container(
+                width: cardWidth,
+                height: cardHeight,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.72),
+                    width: 1.25,
+                  ),
+                ),
+                padding: const EdgeInsets.all(10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Bone.text(fontSize: 13, width: cardWidth * 0.54),
+                          const SizedBox(height: 5),
+                          Bone.text(fontSize: 10.5, width: cardWidth * 0.36),
                         ],
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Container(
-                    width: 120,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      color: AppColors.surface2,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Container(
-                    width: 80,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: AppColors.surface2.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    const Bone.circle(size: 30),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: AppSpacing.sectionSpacing),
       ],
     );
   }
@@ -1908,6 +1925,56 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
     AudioProvider audioProvider,
   ) {
     // Show maximum 6 items (3 rows x 2 columns) for clean visual density
+    if (_isLoadingContent && _quickPickTracks.isEmpty) {
+      return SwarvaSkeletonizer(
+        enabled: true,
+        child: GridView.builder(
+          physics: const NeverScrollableScrollPhysics(),
+          shrinkWrap: true,
+          itemCount: 6,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            mainAxisExtent: 64,
+          ),
+          itemBuilder: (_, __) => Container(
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.78),
+                width: 1.1,
+              ),
+            ),
+            child: const Row(
+              children: [
+                Bone.square(
+                  size: 64,
+                  borderRadius: BorderRadius.horizontal(
+                    left: Radius.circular(14),
+                  ),
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Bone.text(fontSize: 12.5, width: 72),
+                      SizedBox(height: 5),
+                      Bone.text(fontSize: 10.5, width: 48),
+                    ],
+                  ),
+                ),
+                SizedBox(width: 8),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final tracks = (_quickPickTracks.isNotEmpty
             ? _quickPickTracks
             : CuratedTracks.getTracksForFilter(_activeFilter))
@@ -1928,12 +1995,9 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
         final track = tracks[index];
         final isCurrent = audioProvider.currentTrack?.id == track.id;
 
-        return GestureDetector(
+        return PressableCard(
           key: ValueKey('quick_${track.id}'),
-          onTap: () {
-            HapticFeedback.lightImpact();
-            audioProvider.playTrack(track, tracks);
-          },
+          onTap: () => audioProvider.playTrack(track, tracks),
           child: AnimatedContainer(
             duration: AppMotion.durationFast,
             decoration: BoxDecoration(
@@ -2175,25 +2239,28 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             .take(16)
             .toList();
 
-    return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+    return SingleChildScrollView(
+      padding: AppSpacing.screenPadding,
       scrollDirection: Axis.horizontal,
-      itemCount: artistsToShow.length + 1,
-      separatorBuilder: (_, __) => const SizedBox(width: 16),
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          // Add Artist Pill
-          return GestureDetector(
-            onTap: () async {
-              await Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ArtistOnboardingScreen(isModal: true)),
-              );
-              if (mounted) {
-                setState(() {});
-                _loadDynamicContent();
-              }
-            },
-            child: Column(
+      physics: const BouncingScrollPhysics(),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: List.generate(artistsToShow.length + 1, (index) {
+          if (index == 0) {
+            // Add Artist Pill
+            return Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.lg),
+              child: PressableCard(
+                onTap: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ArtistOnboardingScreen(isModal: true)),
+                  );
+                  if (mounted) {
+                    setState(() {});
+                    _loadDynamicContent(forceRefresh: true);
+                  }
+                },
+                child: Column(
               children: [
                 Container(
                   width: 70,
@@ -2214,20 +2281,24 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                 ),
               ],
             ),
-          );
-        }
+          ),
+        );
+      }
 
         final artist = artistsToShow[index - 1];
-        return GestureDetector(
-          key: ValueKey('artist_${artist.id}'),
-          onTap: () async {
-            HapticFeedback.lightImpact();
-            final songs = await audioProvider.musicService.searchTracks('${artist.name} top hits');
-            if (songs.isNotEmpty) {
-              await audioProvider.playTrack(songs.first, songs);
-            }
-          },
-          child: Column(
+        return Padding(
+          padding: EdgeInsets.only(
+            right: index == artistsToShow.length ? 0 : AppSpacing.lg,
+          ),
+          child: PressableCard(
+            key: ValueKey('artist_${artist.id}'),
+            onTap: () async {
+              final songs = await audioProvider.musicService.searchTracks('${artist.name} top hits');
+              if (songs.isNotEmpty) {
+                await audioProvider.playTrack(songs.first, songs);
+              }
+            },
+            child: Column(
             children: [
               Container(
                 width: 70,
@@ -2273,8 +2344,10 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
               ),
             ],
           ),
+        ),
         );
-      },
+      }),
+      ),
     );
   }
 

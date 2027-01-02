@@ -1,8 +1,7 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 import '../../features/music/models/music_models.dart';
+import 'hive_cache_service.dart';
 
 class HomeCachedData {
   final List<YoutubeTrack> quickPicks;
@@ -26,50 +25,51 @@ class HomeCachedData {
   });
 
   bool get isExpired {
-    // 10-minute time-to-live cache (Phase 5)
     return DateTime.now().difference(timestamp) > const Duration(minutes: 10);
   }
 }
 
-/// 10-Minute Cache Store for Home Sections (Phase 5).
-/// Enables instantaneous cold start (<2 seconds) with stale-while-revalidate pattern.
+/// Hive-backed stale-while-revalidate cache store for Home sections.
+/// Shows cached sections instantly on boot and filter switches, then refreshes in background.
 class HomeSectionCacheStore {
   static final Map<String, HomeCachedData> _memoryCache = {};
   static bool _initialized = false;
 
-  static Future<File> _getCacheFile() async {
-    final dir = await getApplicationDocumentsDirectory();
-    return File('${dir.path}/home_sections_cache.json');
-  }
-
   static Future<void> init() async {
     if (_initialized) return;
     try {
-      final file = await _getCacheFile();
-      if (await file.exists()) {
-        final content = await file.readAsString();
-        final rawMap = json.decode(content) as Map<String, dynamic>;
+      await HiveCacheService.init();
+      final box = HiveCacheService.homeBox;
+      if (box != null) {
+        for (final dynamic rawKey in box.keys) {
+          final filter = rawKey.toString();
+          final rawJson = box.get(filter);
+          if (rawJson == null || rawJson.isEmpty) continue;
+          try {
+            final data = json.decode(rawJson) as Map<String, dynamic>;
+            final timestamp = DateTime.parse(data['timestamp'] as String);
 
-        for (final entry in rawMap.entries) {
-          final filter = entry.key;
-          final data = entry.value as Map<String, dynamic>;
-          final timestamp = DateTime.parse(data['timestamp'] as String);
+            List<YoutubeTrack> parseList(dynamic raw) {
+              if (raw is! List) return [];
+              return raw
+                  .whereType<Map>()
+                  .map((item) => YoutubeTrack.fromJson(Map<String, dynamic>.from(item)))
+                  .toList();
+            }
 
-          List<YoutubeTrack> parseList(dynamic raw) {
-            if (raw is! List) return [];
-            return raw.map((item) => YoutubeTrack.fromJson(item as Map<String, dynamic>)).toList();
+            _memoryCache[filter] = HomeCachedData(
+              quickPicks: parseList(data['quickPicks']),
+              carousel1: parseList(data['carousel1']),
+              carousel2: parseList(data['carousel2']),
+              carousel3: parseList(data['carousel3']),
+              carousel4: parseList(data['carousel4']),
+              carousel5: parseList(data['carousel5']),
+              carousel6: parseList(data['carousel6']),
+              timestamp: timestamp,
+            );
+          } catch (entryError) {
+            debugPrint('[HomeSectionCacheStore] Skipping corrupt entry "$filter": $entryError');
           }
-
-          _memoryCache[filter] = HomeCachedData(
-            quickPicks: parseList(data['quickPicks']),
-            carousel1: parseList(data['carousel1']),
-            carousel2: parseList(data['carousel2']),
-            carousel3: parseList(data['carousel3']),
-            carousel4: parseList(data['carousel4']),
-            carousel5: parseList(data['carousel5']),
-            carousel6: parseList(data['carousel6']),
-            timestamp: timestamp,
-          );
         }
       }
       _initialized = true;
@@ -86,27 +86,25 @@ class HomeSectionCacheStore {
     _memoryCache[filter] = data;
 
     try {
-      final file = await _getCacheFile();
-      final mapToSave = <String, dynamic>{};
+      final box = HiveCacheService.homeBox;
+      if (box == null) return;
 
-      for (final entry in _memoryCache.entries) {
-        List<Map<String, dynamic>> serializeList(List<YoutubeTrack> tracks) {
-          return tracks.map((t) => t.toJson()).toList();
-        }
-
-        mapToSave[entry.key] = {
-          'timestamp': entry.value.timestamp.toIso8601String(),
-          'quickPicks': serializeList(entry.value.quickPicks),
-          'carousel1': serializeList(entry.value.carousel1),
-          'carousel2': serializeList(entry.value.carousel2),
-          'carousel3': serializeList(entry.value.carousel3),
-          'carousel4': serializeList(entry.value.carousel4),
-          'carousel5': serializeList(entry.value.carousel5),
-          'carousel6': serializeList(entry.value.carousel6),
-        };
+      List<Map<String, dynamic>> serializeList(List<YoutubeTrack> tracks) {
+        return tracks.map((t) => t.toJson()).toList();
       }
 
-      await file.writeAsString(json.encode(mapToSave));
+      final payload = {
+        'timestamp': data.timestamp.toIso8601String(),
+        'quickPicks': serializeList(data.quickPicks),
+        'carousel1': serializeList(data.carousel1),
+        'carousel2': serializeList(data.carousel2),
+        'carousel3': serializeList(data.carousel3),
+        'carousel4': serializeList(data.carousel4),
+        'carousel5': serializeList(data.carousel5),
+        'carousel6': serializeList(data.carousel6),
+      };
+
+      await box.put(filter, json.encode(payload));
     } catch (e) {
       debugPrint('[HomeSectionCacheStore] Persist error: $e');
     }
@@ -115,10 +113,8 @@ class HomeSectionCacheStore {
   static Future<void> clear() async {
     _memoryCache.clear();
     try {
-      final file = await _getCacheFile();
-      if (await file.exists()) {
-        await file.delete();
-      }
+      final box = HiveCacheService.homeBox;
+      await box?.clear();
     } catch (_) {}
   }
 }

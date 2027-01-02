@@ -390,6 +390,8 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
                                         ? CachedNetworkImage(
                                             imageUrl: artist.imageUrl,
                                             fit: BoxFit.cover,
+                                            memCacheWidth: 220,
+                                            memCacheHeight: 220,
                                             placeholder: (_, __) => _buildInitialsGradient(artist.name),
                                             errorWidget: (_, __, ___) => _buildInitialsGradient(artist.name),
                                           )

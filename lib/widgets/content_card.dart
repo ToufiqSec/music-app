@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_motion.dart';
+import '../theme/app_spacing.dart';
 import 'cascading_artwork.dart';
+import 'pressable_card.dart';
 
 /// Premium rounded cover card matching the SWARVA reference UI:
 /// full-bleed art, dark bottom gradient, crisp white title/subtitle, and solid white play button.
@@ -10,6 +11,8 @@ class ContentCard extends StatefulWidget {
   final String title;
   final String subtitle;
   final String? imageUrl;
+  final double? width;
+  final double? height;
   final VoidCallback onTap;
 
   const ContentCard({
@@ -18,6 +21,8 @@ class ContentCard extends StatefulWidget {
     required this.title,
     required this.subtitle,
     this.imageUrl,
+    this.width,
+    this.height,
     required this.onTap,
   });
 
@@ -40,21 +45,20 @@ class _ContentCardState extends State<ContentCard> {
   @override
   Widget build(BuildContext context) {
     final displayTitle = _cleanTitle(widget.title);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final cardWidth = widget.width ?? AppSpacing.adaptiveCardWidth(screenWidth);
+    final cardHeight = widget.height ?? AppSpacing.adaptiveCardHeight(cardWidth);
 
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _isPressed = true),
-      onTapUp: (_) {
-        setState(() => _isPressed = false);
-        widget.onTap();
+    return PressableCard(
+      onTap: widget.onTap,
+      onPressedChanged: (pressed) {
+        if (_isPressed != pressed) {
+          setState(() => _isPressed = pressed);
+        }
       },
-      onTapCancel: () => setState(() => _isPressed = false),
-      child: AnimatedScale(
-        scale: _isPressed ? 0.96 : 1.0,
-        duration: AppMotion.durationFast,
-        curve: Curves.easeOut,
-        child: Container(
-          width: 148,
-          height: 176,
+      child: Container(
+        width: cardWidth,
+          height: cardHeight,
           decoration: BoxDecoration(
             color: AppColors.surface1,
             borderRadius: BorderRadius.circular(18),
@@ -89,8 +93,8 @@ class _ContentCardState extends State<ContentCard> {
                   imageUrl: widget.imageUrl,
                   title: widget.title,
                   artist: widget.subtitle,
-                  width: 148,
-                  height: 176,
+                  width: cardWidth,
+                  height: cardHeight,
                   borderRadius: BorderRadius.zero,
                   fit: BoxFit.cover,
                 ),
@@ -181,7 +185,6 @@ class _ContentCardState extends State<ContentCard> {
             ),
           ),
         ),
-      ),
     );
   }
 }

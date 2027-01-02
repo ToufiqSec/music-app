@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radii.dart';
+import '../core/services/artwork_resolver.dart';
 import '../core/utils/numeric_utils.dart';
 
 /// Reliable Artwork Component with multi-tier image fallback:
@@ -218,6 +219,7 @@ class _CascadingArtworkState extends State<CascadingArtwork> {
     final cacheId = _effectiveIdentity;
     final urlHash = currentUrl.hashCode.toUnsigned(32).toRadixString(16);
     final cacheKey = 'track:${cacheId}_${urlHash}_$_fallbackIndex:$targetSize';
+    final shouldCrop = ArtworkResolver.needsLetterboxCrop(currentUrl);
 
     final activeBoundKey = _boundKey;
 
@@ -240,11 +242,20 @@ class _CascadingArtworkState extends State<CascadingArtwork> {
           if (_boundKey != activeBoundKey) {
             return _buildShimmer();
           }
-          return Image(
+          final image = Image(
             image: imageProvider,
             width: widget.width,
             height: widget.height,
             fit: widget.fit,
+            alignment: Alignment.center,
+          );
+          if (!shouldCrop) return image;
+          return ClipRect(
+            child: Transform.scale(
+              scale: ArtworkResolver.letterboxCropScale,
+              alignment: Alignment.center,
+              child: image,
+            ),
           );
         },
         errorWidget: (context, url, error) {

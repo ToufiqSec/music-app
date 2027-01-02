@@ -28,7 +28,11 @@ class SearchScreen extends StatefulWidget {
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
-class _SearchScreenState extends State<SearchScreen> {
+class _SearchScreenState extends State<SearchScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   final TextEditingController _searchController = TextEditingController();
   Timer? _debounceTimer;
 
@@ -254,6 +258,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final audioProvider = context.read<AudioProvider>();
     final hasActiveQuery = _searchController.text.trim().isNotEmpty || _selectedCategory != null;
 

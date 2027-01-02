@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/services/artwork_resolver.dart';
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_text_styles.dart';
+import '../../../widgets/pressable_card.dart';
 import 'featured_hero_selector.dart';
 
 /// A single full-bleed rounded card inside the SWARVA Featured Hero Slider.
@@ -35,13 +36,10 @@ class HeroCarouselCard extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'Play $displayTitle by $displayArtist',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onPlay,
-          borderRadius: _cardRadius,
-          child: Container(
-            height: height,
+      child: PressableCard(
+        onTap: onPlay,
+        child: Container(
+          height: height,
             decoration: BoxDecoration(
               color: AppColors.surface1,
               borderRadius: _cardRadius,
@@ -137,7 +135,6 @@ class HeroCarouselCard extends StatelessWidget {
               ),
             ),
           ),
-        ),
       ),
     );
   }
@@ -161,14 +158,11 @@ class SwarvaWelcomeHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: const ValueKey('hero_welcome_card'),
-        onTap: onPlay,
-        borderRadius: _cardRadius,
-        child: Container(
-          height: height,
+    return PressableCard(
+      key: const ValueKey('hero_welcome_card'),
+      onTap: onPlay,
+      child: Container(
+        height: height,
           decoration: BoxDecoration(
             color: const Color(0xFFF0F7FE),
             borderRadius: _cardRadius,
@@ -270,7 +264,6 @@ class SwarvaWelcomeHeroCard extends StatelessWidget {
             ),
           ),
         ),
-      ),
     );
   }
 }
@@ -288,55 +281,50 @@ class _HeroPlayButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final isPill = label != null && label!.isNotEmpty;
 
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        key: const ValueKey('hero_card_play_button'),
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(999),
-        child: Ink(
-          padding: isPill
-              ? const EdgeInsets.symmetric(horizontal: 18, vertical: 10)
-              : null,
-          width: isPill ? null : 46,
-          height: isPill ? null : 46,
-          decoration: BoxDecoration(
-            color: isPill ? AppColors.swarvaBlack : Colors.white,
-            borderRadius: BorderRadius.circular(999),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x3D0B0F17),
-                blurRadius: 12,
-                offset: Offset(0, 4),
+    return PressableCard(
+      key: const ValueKey('hero_card_play_button'),
+      onTap: onPressed,
+      child: Container(
+        padding: isPill
+            ? const EdgeInsets.symmetric(horizontal: 18, vertical: 10)
+            : null,
+        width: isPill ? null : 46,
+        height: isPill ? null : 46,
+        decoration: BoxDecoration(
+          color: isPill ? AppColors.swarvaBlack : Colors.white,
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x3D0B0F17),
+              blurRadius: 12,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(left: isPill ? 0 : 2.0),
+              child: Icon(
+                Icons.play_arrow_rounded,
+                color: isPill ? Colors.white : AppColors.swarvaBlack,
+                size: isPill ? 18 : 28,
               ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Padding(
-                padding: EdgeInsets.only(left: isPill ? 0 : 2.0),
-                child: Icon(
-                  Icons.play_arrow_rounded,
-                  color: isPill ? Colors.white : AppColors.swarvaBlack,
-                  size: isPill ? 18 : 28,
+            ),
+            if (isPill) ...[
+              const SizedBox(width: 4),
+              Text(
+                label!,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              if (isPill) ...[
-                const SizedBox(width: 4),
-                Text(
-                  label!,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
             ],
-          ),
+          ],
         ),
       ),
     );
@@ -453,6 +441,7 @@ class _HeroCoverImageState extends State<_HeroCoverImage> {
     final activeBoundKey = _boundKey;
     final urlHash = currentUrl.hashCode.toUnsigned(32).toRadixString(16);
     final cacheKey = 'hero_track:${widget.trackId}_${urlHash}_$_fallbackIndex';
+    final shouldCrop = ArtworkResolver.needsLetterboxCrop(currentUrl);
 
     return CachedNetworkImage(
       key: ValueKey('hero_cni_${widget.trackId}_${urlHash}_$_fallbackIndex'),
@@ -468,9 +457,18 @@ class _HeroCoverImageState extends State<_HeroCoverImage> {
         if (_boundKey != activeBoundKey) {
           return _buildInitialPlaceholder();
         }
-        return Image(
+        final image = Image(
           image: imageProvider,
           fit: BoxFit.cover,
+          alignment: Alignment.center,
+        );
+        if (!shouldCrop) return image;
+        return ClipRect(
+          child: Transform.scale(
+            scale: ArtworkResolver.letterboxCropScale,
+            alignment: Alignment.center,
+            child: image,
+          ),
         );
       },
       errorWidget: (context, url, error) {

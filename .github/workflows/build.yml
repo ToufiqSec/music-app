@@ -161,10 +161,11 @@ jobs:
             ### ✨ Swarva v${{ env.APP_VERSION }}
 
             **What's new in this release:**
-            - 🧊 **Liquid Frosted Glass UI:** Rich luminous sky-blue flowing backdrop with semi-translucent frosted glass panels, specular edge highlights, deep ambient shadows, glowing sky-blue accents, and crisp frosted mini-player & bottom navigation bar.
-            - 🔤 **Exact Reference Logo:** Restyled monochrome waveform + audio jack mark paired flush with rounded tubular `warva` lettering (accessible as `SWARVA`).
-            - 🧹 **Cleaner Featured Cards:** Removed the `FEATURED` pill badge completely so album artwork stays unobstructed.
-            - 🎞️ **2-Second Auto-Advancing Hero Slider:** Cycles through up to 10 songs smoothly, pauses on swipe, and never auto-plays audio.
+            - 📐 **Consistent Spacing & Adaptive Layouts:** Unified 4-step `AppSpacing` scale (`8, 12, 16, 24`) with `16px` screen padding, `12px` heading-to-content gaps, `24px` section gaps, and adaptive card/chip sizing across small and large phones.
+            - ⚡ **Instant Hive Caching & Smarter Image Memory:** Persistent Hive caches for Home sections and Albums (catalog + tracklists) showing cached data immediately with silent background refresh, `AutomaticKeepAliveClientMixin` across tabs, and explicit `memCacheWidth`/`memCacheHeight` on artwork and avatars.
+            - ✨ **Skeletonizer Loading States:** Matching card, hero, quick-pick, list, and tracklist skeletons via `skeletonizer` shown only when no cached data is available.
+            - 👆 **Tactile PressableCard Feedback:** Reusable pressable wrapper scaling to `0.96` on press with a `150ms` spring-back and light haptic feedback across cards, chips, and buttons.
+            - 🎨 **Featured Album Contrast & Thumbnail Crop:** High-contrast white title/sky-blue eyebrow on the dark Featured Album spotlight banner and automatic `BoxFit.cover` letterbox cropping (`1.35×`) for 4:3 YouTube thumbnails so baked-in black bars are gone.
             - 🎵 **All Existing Integrations Preserved:** Supabase, Firebase Auth, Google Sign-In, Listen Together, YouTube/JioSaavn/Podcast streaming, and offline playback remain intact.
 
             #### 📲 How to Install:
