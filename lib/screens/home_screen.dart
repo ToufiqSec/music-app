@@ -688,8 +688,8 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: SwarvaBrandLogo(
-                      markHeight: 30,
-                      fontSize: 21,
+                      markHeight: 36,
+                      fontSize: 25,
                     ),
                   ),
                 ),

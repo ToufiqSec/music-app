@@ -161,15 +161,11 @@ jobs:
             ### ✨ Swarva v${{ env.APP_VERSION }}
 
             **What's new in this release:**
-            - 🎨 **Official Brand & Identity — Swarva:** Rebranded launcher label, Android 13+ monochrome theming, and AndroidX adaptive icons with safe-zone ribbon isolation.
-            - 🌟 **Smooth Swarva Splash Screen:** Custom animated multi-layered S-ribbon entrance (scale 90% → 100%, 500ms) with clean off-white brand typography, zero color jump, and native handoff.
-            - 💎 **Liquid Glassmorphic UI Redesign:** Pure frosted glass effects, subtle reflections, ambient diagonal light beams, and glowing active states.
-            - ⚡ **Jump Back In Overhaul:** Capped quick-pick grid to 6 tiles (2 columns x 3 rows), saving ~160dp of vertical space with YouTube title sanitization.
-            - 🎵 **Spotify-Style Now Playing Screen:** Full 10-section streaming player with dynamic color palette, synced lyrics card, sticky mini header, and artist exploration.
-            - ⏱️ **Integrated Sleep Timer:** Direct sleep timer controls (15, 30, 45, 60 mins) with auto-pause.
-            - 🚀 **Instant Home Streaming:** Skeleton placeholders and progressive section rendering stream content in without layout shifts.
-            - 🎙️ **Podcast Audio Playback:** Restored full podcast stream resolution and playback across all feeds.
-            - 🎵 **Ad-Free Streaming Engine:** Blazing-fast 320kbps streams with native background playback.
+            - 🎨 **SWARVA White, Sky-Blue & Black Redesign:** Clean airy ice-white theme, custom 3.5mm audio-jack "S" launcher icon, frosted-white mini-player & bottom navigation bar.
+            - 🔤 **Exact Reference Logo:** Restyled monochrome waveform + audio jack mark paired flush with rounded tubular `warva` lettering (accessible as `SWARVA`).
+            - 🧹 **Cleaner Featured Cards:** Removed the `FEATURED` pill badge completely so album artwork stays unobstructed.
+            - 🎞️ **2-Second Auto-Advancing Hero Slider:** Cycles through up to 10 songs smoothly, pauses on swipe, and never auto-plays audio.
+            - 🎵 **All Existing Integrations Preserved:** Supabase, Firebase Auth, Google Sign-In, Listen Together, YouTube/JioSaavn/Podcast streaming, and offline playback remain intact.
 
             #### 📲 How to Install:
             1. Download **`swarva-release.apk`** below

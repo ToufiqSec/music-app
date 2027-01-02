@@ -65,13 +65,14 @@ void main() {
   });
 
   group('SWARVA branding & slider behavior', () {
-    testWidgets('SwarvaBrandLogo renders exact SWARVA spelling', (tester) async {
+    testWidgets('SwarvaBrandLogo matches reference mark and exposes SWARVA semantics', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(body: SwarvaBrandLogo()),
         ),
       );
-      expect(find.text('SWARVA'), findsOneWidget);
+      expect(find.text('warva'), findsOneWidget);
+      expect(find.bySemanticsLabel('SWARVA'), findsOneWidget);
       expect(find.textContaining('Muarva'), findsNothing);
     });
 
@@ -250,7 +251,7 @@ void main() {
       expect(playedTrack?.id, equals('t2'));
     });
 
-    testWidgets('HeroCarouselCard missing artwork renders first letter placeholder and unclipped FEATURED badge', (tester) async {
+    testWidgets('HeroCarouselCard missing artwork renders first letter placeholder with no FEATURED badge', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -273,16 +274,8 @@ void main() {
 
       expect(find.byKey(const ValueKey('hero_placeholder_custom_local_id')), findsOneWidget);
       expect(find.text('K'), findsOneWidget);
-
-      final badgeFinder = find.byKey(const ValueKey('hero_featured_badge'));
-      expect(badgeFinder, findsOneWidget);
-      expect(find.text('FEATURED'), findsOneWidget);
-
-      final cardRect = tester.getRect(find.byType(HeroCarouselCard));
-      final badgeRect = tester.getRect(badgeFinder);
-      expect(badgeRect.left, greaterThanOrEqualTo(cardRect.left + 10));
-      expect(badgeRect.top, greaterThanOrEqualTo(cardRect.top + 10));
-      expect(badgeRect.right, lessThan(cardRect.right));
+      expect(find.byKey(const ValueKey('hero_featured_badge')), findsNothing);
+      expect(find.text('FEATURED'), findsNothing);
     });
 
     testWidgets('SwarvaBrandLogo and FeaturedHeroCarousel adapt cleanly across phone, tablet, and desktop', (tester) async {
@@ -324,8 +317,8 @@ void main() {
         );
 
         expect(tester.takeException(), isNull);
-        expect(find.text('SWARVA'), findsOneWidget);
-        expect(find.byKey(const ValueKey('hero_featured_badge')), findsWidgets);
+        expect(find.text('warva'), findsOneWidget);
+        expect(find.text('FEATURED'), findsNothing);
       }
     });
   });
