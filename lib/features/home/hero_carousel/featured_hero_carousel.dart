@@ -406,13 +406,11 @@ class _HeroCarouselLoadingSkeleton extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Bone.text(
-                            words: 2,
                             fontSize: 18,
                             width: cardWidth * 0.56,
                           ),
                           const SizedBox(height: 8),
                           Bone.text(
-                            words: 2,
                             fontSize: 12,
                             width: cardWidth * 0.36,
                           ),
