@@ -1,198 +1,211 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../theme/app_colors.dart';
-import '../widgets/swarva_brand_logo.dart';
+import '../widgets/swarva_3d_splash_painter.dart';
 
-/// SWARVA Official Launch Splash Screen (White, Sky-Blue & Black theme).
+/// SWARVA Official 3D Animated Launch Splash Screen.
+///
+/// Morphs the S-cable 3.5mm audio jack app icon into the acoustic waveform
+/// and rounded "warva" wordmark using a zero-dependency 60 FPS perspective
+/// [CustomPainter]. Supports subtle touch-drag 3D tilt and respects system
+/// reduced-motion settings.
 class SwarvaSplashScreen extends StatefulWidget {
-  const SwarvaSplashScreen({super.key});
+  /// Invoked once when the intro choreography finishes (or immediately on
+  /// post-frame when reduced motion is enabled).
+  final VoidCallback? onCompleted;
+
+  /// Duration of the main 3D morph choreography.
+  final Duration duration;
+
+  /// Official Ice-White & Sky-Blue backdrop (`false`) or dark neon studio
+  /// glow backdrop (`true`).
+  final bool useDarkGlow;
+
+  const SwarvaSplashScreen({
+    super.key,
+    this.onCompleted,
+    this.duration = const Duration(milliseconds: 3100),
+    this.useDarkGlow = false,
+  });
 
   @override
   State<SwarvaSplashScreen> createState() => _SwarvaSplashScreenState();
 }
 
 class _SwarvaSplashScreenState extends State<SwarvaSplashScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _iconScale;
-  late final Animation<double> _iconOpacity;
-  late final Animation<double> _textOpacity;
-  late final Animation<double> _textSlide;
+    with TickerProviderStateMixin {
+  late final AnimationController _introController;
+  late final AnimationController _ambientController;
+  late final Listenable _repaintTrigger;
+
+  bool _reduceMotion = false;
+  bool _completedNotified = false;
+  bool _initialized = false;
+
+  // Interactive 3D touch tilt
+  bool _isDragging = false;
+  Offset _dragOrigin = Offset.zero;
+  double _dragYaw = 0.0;
+  double _dragPitch = 0.0;
+  double _targetYaw = 0.0;
+  double _targetPitch = 0.0;
+
+  // Monotonic ambient clock in seconds (avoids wrap jump on repeat)
+  Duration _lastAmbientElapsed = Duration.zero;
+  double _idleClock = 0.0;
 
   @override
   void initState() {
     super.initState();
 
-    _controller = AnimationController(
+    _introController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
-    );
+      duration: widget.duration,
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          _notifyCompleted();
+        }
+      });
 
-    _iconScale = Tween<double>(begin: 0.90, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.60, curve: Curves.easeOutCubic),
-      ),
-    );
+    _ambientController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 6),
+    )..addListener(_onAmbientTick);
 
-    _iconOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.50, curve: Curves.easeOut),
-      ),
-    );
+    _repaintTrigger = Listenable.merge([_introController, _ambientController]);
+  }
 
-    _textOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.35, 0.85, curve: Curves.easeOut),
-      ),
-    );
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disable = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (_initialized && disable == _reduceMotion) return;
 
-    _textSlide = Tween<double>(begin: 8.0, end: 0.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.35, 0.85, curve: Curves.easeOutCubic),
-      ),
-    );
+    _reduceMotion = disable;
+    _initialized = true;
 
-    _controller.forward();
+    if (_reduceMotion) {
+      _introController.value = 1.0;
+      _ambientController.stop();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _notifyCompleted();
+      });
+    } else {
+      if (!_introController.isAnimating && _introController.value < 1.0) {
+        _introController.forward();
+      }
+      if (!_ambientController.isAnimating) {
+        _lastAmbientElapsed = Duration.zero;
+        _ambientController.repeat();
+      }
+    }
+  }
+
+  void _onAmbientTick() {
+    final elapsed = _ambientController.lastElapsedDuration ?? Duration.zero;
+    final dtMicros = (elapsed - _lastAmbientElapsed).inMicroseconds;
+    _lastAmbientElapsed = elapsed;
+    if (dtMicros > 0 && dtMicros < 200000) {
+      _idleClock += dtMicros / 1000000.0;
+    } else {
+      _idleClock += 1.0 / 60.0;
+    }
+
+    // Smooth tilt easing (springs back to center once drag ends)
+    final lerpRate = _isDragging ? 0.22 : 0.12;
+    _dragYaw += (_targetYaw - _dragYaw) * lerpRate;
+    _dragPitch += (_targetPitch - _dragPitch) * lerpRate;
+  }
+
+  void _notifyCompleted() {
+    if (_completedNotified) return;
+    _completedNotified = true;
+    widget.onCompleted?.call();
+  }
+
+  void _onPanStart(DragStartDetails details) {
+    if (_reduceMotion) return;
+    _isDragging = true;
+    _dragOrigin = details.localPosition;
+  }
+
+  void _onPanUpdate(DragUpdateDetails details) {
+    if (_reduceMotion || !_isDragging) return;
+    final delta = details.localPosition - _dragOrigin;
+    _targetYaw = (delta.dx * 0.008).clamp(-0.75, 0.75);
+    _targetPitch = (delta.dy * 0.006).clamp(-0.42, 0.42);
+  }
+
+  void _onPanEnd(DragEndDetails _) {
+    _isDragging = false;
+    _targetYaw = 0.0;
+    _targetPitch = 0.0;
+  }
+
+  void _onPanCancel() {
+    _isDragging = false;
+    _targetYaw = 0.0;
+    _targetPitch = 0.0;
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _introController.dispose();
+    _ambientController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final overlayStyle = widget.useDarkGlow
+        ? const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.light,
+            statusBarBrightness: Brightness.dark,
+            systemNavigationBarColor: Colors.transparent,
+            systemNavigationBarIconBrightness: Brightness.light,
+          )
+        : const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+            systemNavigationBarColor: Colors.transparent,
+            systemNavigationBarIconBrightness: Brightness.dark,
+          );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
-        systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarIconBrightness: Brightness.dark,
-      ),
-      child: Scaffold(
-        backgroundColor: Colors.white,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            const Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment(0.0, -0.08),
-                    radius: 0.9,
-                    colors: [
-                      Color(0xFFE0F2FE), // Soft sky-blue halo
-                      Color(0xFFF7FBFF),
-                      Color(0xFFFFFFFF),
-                    ],
-                    stops: [0.0, 0.55, 1.0],
-                  ),
+      value: overlayStyle,
+      child: ColoredBox(
+        color: widget.useDarkGlow ? const Color(0xFF040208) : Colors.white,
+        child: Semantics(
+          label: 'SWARVA',
+          excludeSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanStart: _onPanStart,
+            onPanUpdate: _onPanUpdate,
+            onPanEnd: _onPanEnd,
+            onPanCancel: _onPanCancel,
+            child: RepaintBoundary(
+              child: SizedBox.expand(
+                child: AnimatedBuilder(
+                  animation: _repaintTrigger,
+                  builder: (context, _) {
+                    return CustomPaint(
+                      painter: Swarva3DSplashPainter(
+                        progress: _reduceMotion ? 1.0 : _introController.value,
+                        idleClock: _reduceMotion ? 0.0 : _idleClock,
+                        dragYaw: _reduceMotion ? 0.0 : _dragYaw,
+                        dragPitch: _reduceMotion ? 0.0 : _dragPitch,
+                        useDarkGlow: widget.useDarkGlow,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
-            Center(
-              child: reduceMotion
-                  ? _buildStaticContent()
-                  : AnimatedBuilder(
-                      animation: _controller,
-                      builder: (context, child) => _buildAnimatedContent(),
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildIconBadge() {
-    return Container(
-      width: 132,
-      height: 132,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(34),
-        border: Border.all(color: const Color(0xFFD6E6F5), width: 1.5),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x2B0EA5E9),
-            blurRadius: 34,
-            offset: Offset(0, 14),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(14),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
-        child: Image.asset(
-          'assets/icon/splash_icon.png',
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.high,
-          errorBuilder: (_, __, ___) => const Center(
-            child: SwarvaBrandLogo(
-              markHeight: 38,
-              showWordmark: false,
-            ),
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildAnimatedContent() {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Opacity(
-          opacity: _iconOpacity.value,
-          child: Transform.scale(
-            scale: _iconScale.value,
-            child: _buildIconBadge(),
-          ),
-        ),
-        const SizedBox(height: 22),
-        Opacity(
-          opacity: _textOpacity.value,
-          child: Transform.translate(
-            offset: Offset(0, _textSlide.value),
-            child: const Text(
-              'SWARVA',
-              style: TextStyle(
-                color: AppColors.swarvaBlack,
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 5.0,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStaticContent() {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildIconBadge(),
-        const SizedBox(height: 22),
-        const Text(
-          'SWARVA',
-          style: TextStyle(
-            color: AppColors.swarvaBlack,
-            fontSize: 28,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 5.0,
-          ),
-        ),
-      ],
     );
   }
 }

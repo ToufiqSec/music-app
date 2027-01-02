@@ -115,6 +115,15 @@ class _MusicAppBootstrapState extends State<MusicAppBootstrap> {
   AuthProvider? _authProvider;
   RoomProvider? _roomProvider;
   VoidCallback? _authSettingsListener;
+  bool _splashAnimDone = false;
+  bool _splashRemoved = false;
+
+  void _handleSplashCompleted() {
+    if (!mounted || _splashAnimDone) return;
+    setState(() {
+      _splashAnimDone = true;
+    });
+  }
 
   @override
   void initState() {
@@ -225,24 +234,62 @@ class _MusicAppBootstrapState extends State<MusicAppBootstrap> {
 
   @override
   Widget build(BuildContext context) {
-    // If not ready yet on frame 1, show official animated Swarva splash
-    if (_audioProvider == null || _authProvider == null || _roomProvider == null) {
-      return MaterialApp(
-        title: 'SWARVA',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.lightTheme,
-        home: const SwarvaSplashScreen(),
-      );
-    }
+    final servicesReady =
+        _audioProvider != null && _authProvider != null && _roomProvider != null;
+    final shouldFadeOut = servicesReady && _splashAnimDone;
 
-    // Top-level provider injection guarantees all pushed routes and sheets inherit providers
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProvider.value(value: _audioProvider!),
-        ChangeNotifierProvider.value(value: _authProvider!),
-        ChangeNotifierProvider.value(value: _roomProvider!),
+    // Frame 1 paints SwarvaSplashScreen immediately; once services are ready,
+    // MusicApp pre-mounts quietly underneath so the 3D splash cross-fades out
+    // cleanly right after its morph choreography completes.
+    return Stack(
+      textDirection: TextDirection.ltr,
+      alignment: Alignment.topLeft,
+      children: [
+        if (servicesReady)
+          MultiProvider(
+            key: const ValueKey('swarva-providers'),
+            providers: [
+              ChangeNotifierProvider.value(value: _audioProvider!),
+              ChangeNotifierProvider.value(value: _authProvider!),
+              ChangeNotifierProvider.value(value: _roomProvider!),
+            ],
+            child: const MusicApp(),
+          )
+        else
+          const ColoredBox(
+            key: ValueKey('swarva-canvas-placeholder'),
+            color: Colors.white,
+            child: SizedBox.expand(),
+          ),
+        if (!_splashRemoved)
+          Positioned.fill(
+            key: const ValueKey('swarva-splash-overlay'),
+            child: IgnorePointer(
+              ignoring: shouldFadeOut,
+              child: AnimatedOpacity(
+                opacity: shouldFadeOut ? 0.0 : 1.0,
+                duration: const Duration(milliseconds: 420),
+                curve: Curves.easeOutCubic,
+                onEnd: () {
+                  if (shouldFadeOut && mounted) {
+                    setState(() {
+                      _splashRemoved = true;
+                    });
+                  }
+                },
+                child: MediaQuery.fromView(
+                  view: View.of(context),
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: SwarvaSplashScreen(
+                      onCompleted: _handleSplashCompleted,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
-      child: const MusicApp(),
     );
   }
 }
