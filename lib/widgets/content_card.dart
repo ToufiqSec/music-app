@@ -3,8 +3,8 @@ import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import 'cascading_artwork.dart';
 
-/// Premium Glassmorphic Album & Music Card matching Reference Design.
-/// Features high-gloss finish, specular top highlight, and floating circular play button.
+/// Premium rounded cover card matching the SWARVA reference UI:
+/// full-bleed art, dark bottom gradient, crisp white title/subtitle, and solid white play button.
 class ContentCard extends StatefulWidget {
   final String? trackId;
   final String title;
@@ -54,148 +54,117 @@ class _ContentCardState extends State<ContentCard> {
         curve: Curves.easeOut,
         child: Container(
           width: 148,
-          height: 182,
+          height: 176,
           decoration: BoxDecoration(
             color: AppColors.surface1,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: _isPressed
-                  ? AppColors.pinkAccent.withValues(alpha: 0.6)
-                  : Colors.white.withValues(alpha: 0.12),
-              width: 1.2,
+              color: _isPressed ? AppColors.swarvaSky : AppColors.cardBorder,
+              width: 1.1,
             ),
-            boxShadow: [
+            boxShadow: const [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.45),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
+                color: Color(0x1C0B3B66),
+                blurRadius: 16,
+                offset: Offset(0, 6),
               ),
-              if (_isPressed)
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.35),
-                  blurRadius: 16,
-                ),
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(17),
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // Top Artwork Cover
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: 122,
-                  child: CascadingArtwork(
-                    key: ValueKey('art_${widget.trackId ?? widget.title}_${widget.imageUrl ?? ''}'),
-                    trackId: widget.trackId,
-                    imageUrl: widget.imageUrl,
-                    title: widget.title,
-                    artist: widget.subtitle,
-                    width: 148,
-                    height: 122,
-                    borderRadius: BorderRadius.zero,
-                    fit: BoxFit.cover,
-                  ),
+                // Full-bleed Artwork Cover
+                CascadingArtwork(
+                  key: ValueKey('art_${widget.trackId ?? widget.title}_${widget.imageUrl ?? ''}'),
+                  trackId: widget.trackId,
+                  imageUrl: widget.imageUrl,
+                  title: widget.title,
+                  artist: widget.subtitle,
+                  width: 148,
+                  height: 176,
+                  borderRadius: BorderRadius.zero,
+                  fit: BoxFit.cover,
                 ),
 
-                // Liquid Bottom Glass Panel
-                Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  height: 60,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Color(0xCC191724),
-                          Color(0xF2191724),
-                        ],
-                      ),
-                      border: Border(
-                        top: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.08),
-                          width: 1,
-                        ),
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        // Title & Artist Text
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                displayTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                widget.subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.textSecondary,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-
-                        // Floating Circular White Play Button
-                        Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.pinkAccent.withValues(alpha: 0.35),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: const Center(
-                            child: Icon(
-                              Icons.play_arrow_rounded,
-                              color: Color(0xFF0B0A12),
-                              size: 19,
-                            ),
-                          ),
-                        ),
+                // Smooth Dark Bottom Gradient for high-contrast text over any artwork
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0x00000000),
+                        Color(0x400B0F17),
+                        Color(0xE00B0F17),
                       ],
+                      stops: [0.35, 0.62, 1.0],
                     ),
                   ),
                 ),
 
-                // Top Specular Highlight Edge
+                // Title, Subtitle & White Circular Play Button
                 Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: 1,
-                  child: Container(
-                    color: Colors.white.withValues(alpha: 0.25),
+                  bottom: 10,
+                  left: 10,
+                  right: 10,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              displayTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              widget.subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFFD5E1EE),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Color(0x40000000),
+                              blurRadius: 8,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: const Center(
+                          child: Icon(
+                            Icons.play_arrow_rounded,
+                            color: AppColors.swarvaBlack,
+                            size: 19,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],

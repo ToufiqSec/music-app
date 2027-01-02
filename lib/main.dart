@@ -30,11 +30,11 @@ void main() {
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
         systemNavigationBarColor: Colors.transparent,
         systemNavigationBarDividerColor: Colors.transparent,
-        systemNavigationBarIconBrightness: Brightness.light,
+        systemNavigationBarIconBrightness: Brightness.dark,
       ),
     );
 
@@ -60,24 +60,24 @@ void main() {
 
     ErrorWidget.builder = (FlutterErrorDetails details) {
       return Material(
-        color: AppColors.swarvaBgDark,
+        color: AppColors.bgBase,
         child: Center(
           child: Padding(
             padding: const EdgeInsets.all(24.0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline_rounded, color: Color(0xFFFF8FA3), size: 48),
+                const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 48),
                 const SizedBox(height: 16),
                 const Text(
                   'Initialization Issue',
-                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                  style: TextStyle(color: AppColors.textPrimary, fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   details.exceptionAsString(),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
                   maxLines: 4,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -228,9 +228,9 @@ class _MusicAppBootstrapState extends State<MusicAppBootstrap> {
     // If not ready yet on frame 1, show official animated Swarva splash
     if (_audioProvider == null || _authProvider == null || _roomProvider == null) {
       return MaterialApp(
-        title: 'Swarva',
+        title: 'SWARVA',
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.darkTheme,
+        theme: AppTheme.lightTheme,
         home: const SwarvaSplashScreen(),
       );
     }
@@ -253,10 +253,10 @@ class MusicApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Swarva',
+      title: 'SWARVA',
       navigatorKey: NotificationService.navigatorKey,
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme,
+      theme: AppTheme.lightTheme,
       home: const HomeScreen(),
     );
   }

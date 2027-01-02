@@ -3,39 +3,40 @@ import 'package:flutter/services.dart';
 import 'app_colors.dart';
 import 'app_text_styles.dart';
 import 'app_radii.dart';
-import 'app_spacing.dart';
 
-/// Central ThemeData assembly for Universal UI Design System: Twilight Calm.
+/// Central ThemeData assembly for SWARVA (White, Sky-Blue & Black premium theme).
 class AppTheme {
-  static ThemeData get darkTheme {
+  static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: Brightness.light,
       scaffoldBackgroundColor: AppColors.bgBase,
       primaryColor: AppColors.primary,
       canvasColor: AppColors.bgDeep,
       cardColor: AppColors.surface1,
-      dividerColor: Colors.transparent,
+      dividerColor: AppColors.cardBorder,
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        scrolledUnderElevation: 0,
         systemOverlayStyle: const SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.light,
-          systemNavigationBarColor: AppColors.bgDeep,
-          systemNavigationBarIconBrightness: Brightness.light,
+          statusBarIconBrightness: Brightness.dark,
+          statusBarBrightness: Brightness.light,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarIconBrightness: Brightness.dark,
         ),
         titleTextStyle: AppTextStyles.screenTitle,
         iconTheme: const IconThemeData(color: AppColors.iconActive, size: 24),
       ),
-      colorScheme: const ColorScheme.dark(
+      colorScheme: const ColorScheme.light(
         primary: AppColors.primary,
         secondary: AppColors.primarySoft,
         surface: AppColors.surface1,
         surfaceContainerHighest: AppColors.surface2,
         error: AppColors.error,
-        onPrimary: AppColors.textPrimary,
-        onSecondary: AppColors.textPrimary,
+        onPrimary: Colors.white,
+        onSecondary: Colors.white,
         onSurface: AppColors.textPrimary,
       ),
       textTheme: TextTheme(
@@ -52,6 +53,18 @@ class AppTheme {
         color: AppColors.iconIdle,
         size: 24,
       ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: AppColors.swarvaBlack,
+        contentTextStyle: AppTextStyles.bodySmall.copyWith(color: Colors.white),
+        behavior: SnackBarBehavior.floating,
+        shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderMedium),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.surface1,
+        titleTextStyle: AppTextStyles.h3,
+        contentTextStyle: AppTextStyles.bodySmall,
+        shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderLarge),
+      ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: AppColors.surface1,
         shape: RoundedRectangleBorder(
@@ -60,4 +73,7 @@ class AppTheme {
       ),
     );
   }
+
+  /// Kept as an alias so any legacy reference continues to compile cleanly.
+  static ThemeData get darkTheme => lightTheme;
 }

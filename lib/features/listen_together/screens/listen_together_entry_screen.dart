@@ -145,7 +145,7 @@ class _ListenTogetherEntryScreenState extends State<ListenTogetherEntryScreen> {
               const SizedBox(height: 18),
               TextField(
                 controller: nameController,
-                style: const TextStyle(color: Colors.white),
+                style: const TextStyle(color: AppColors.textPrimary),
                 decoration: InputDecoration(
                   labelText: 'Your Host Name',
                   labelStyle: const TextStyle(color: AppColors.textSecondary),
@@ -218,7 +218,7 @@ class _ListenTogetherEntryScreenState extends State<ListenTogetherEntryScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary, size: 20),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -248,7 +248,7 @@ class _ListenTogetherEntryScreenState extends State<ListenTogetherEntryScreen> {
                             const Text(
                               'You are currently in a room',
                               style: TextStyle(
-                                color: Colors.white,
+                                color: AppColors.textPrimary,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
                               ),
@@ -383,7 +383,7 @@ class _ListenTogetherEntryScreenState extends State<ListenTogetherEntryScreen> {
                 height: 54,
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.textPrimary,
                     side: const BorderSide(color: AppColors.cardBorder, width: 1.5),
                     backgroundColor: AppColors.surface1,
                     shape: RoundedRectangleBorder(
@@ -452,7 +452,7 @@ class _ListenTogetherEntryScreenState extends State<ListenTogetherEntryScreen> {
                 Text(
                   title,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: AppColors.textPrimary,
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
                   ),

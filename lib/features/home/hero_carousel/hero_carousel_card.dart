@@ -2,11 +2,10 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../../core/services/artwork_resolver.dart';
 import '../../../theme/app_colors.dart';
-import '../../../theme/app_shadows.dart';
 import '../../../theme/app_text_styles.dart';
 import 'featured_hero_selector.dart';
 
-/// A single full-bleed rounded card inside the Featured Hero Carousel.
+/// A single full-bleed rounded card inside the SWARVA Featured Hero Slider.
 class HeroCarouselCard extends StatelessWidget {
   final String trackId;
   final String title;
@@ -47,20 +46,24 @@ class HeroCarouselCard extends StatelessWidget {
               color: AppColors.surface1,
               borderRadius: _cardRadius,
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.14),
-                width: 1,
+                color: AppColors.cardBorder,
+                width: 1.1,
               ),
               boxShadow: const [
-                AppShadows.shadowSoft,
                 BoxShadow(
-                  color: Color(0x66000000),
-                  blurRadius: 18,
+                  color: Color(0x240B3B66),
+                  blurRadius: 20,
                   offset: Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: Color(0x140EA5E9),
+                  blurRadius: 12,
+                  offset: Offset(0, 2),
                 ),
               ],
             ),
             child: ClipRRect(
-              borderRadius: _cardRadius,
+              borderRadius: const BorderRadius.all(Radius.circular(21)),
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -71,42 +74,45 @@ class HeroCarouselCard extends StatelessWidget {
                     title: displayTitle,
                   ),
 
-                  // Bottom dark scrim gradient so title/artist stay legible over any cover
+                  // Crisp sky-tinted dark gradient overlay for strong text contrast over any artwork
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Color(0x14000000),
-                          Color(0x590B0A12),
-                          Color(0xEB0B0A12),
+                          Color(0x120B0F17),
+                          Color(0x660B0F17),
+                          Color(0xEB0B0F17),
                         ],
                         stops: [0.0, 0.48, 1.0],
                       ),
                     ),
                   ),
 
-                  // Subtle top specular highlight
+                  // Subtle featured badge pill (top-left)
                   Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: 1,
-                    child: DecoratedBox(
+                    top: 12,
+                    left: 14,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            Colors.white.withValues(alpha: 0.0),
-                            Colors.white.withValues(alpha: 0.38),
-                            Colors.white.withValues(alpha: 0.0),
-                          ],
+                        color: Colors.white.withValues(alpha: 0.90),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Text(
+                        'FEATURED',
+                        style: TextStyle(
+                          color: AppColors.swarvaSkyDeep,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.1,
                         ),
                       ),
                     ),
                   ),
 
-                  // Song metadata + round Play button
+                  // Song metadata + sleek black Play Now button
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
                     child: Row(
@@ -124,19 +130,19 @@ class HeroCarouselCard extends StatelessWidget {
                                 style: AppTextStyles.h2.copyWith(
                                   fontSize: 19,
                                   fontWeight: FontWeight.w800,
-                                  height: 1.18,
+                                  height: 1.16,
                                   color: Colors.white,
-                                  letterSpacing: -0.25,
+                                  letterSpacing: -0.2,
                                 ),
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 3),
                               Text(
                                 displayArtist,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTextStyles.subtitle.copyWith(
-                                  color: AppColors.textSecondary,
-                                  fontSize: 12.5,
+                                  color: const Color(0xFFD5E4F2),
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
@@ -158,47 +164,191 @@ class HeroCarouselCard extends StatelessWidget {
   }
 }
 
-class _HeroPlayButton extends StatelessWidget {
-  final VoidCallback onPressed;
+/// Welcome banner slide matching the SWARVA white, sky-blue & black reference mockup.
+/// Strictly for the dedicated welcome slide (never used as missing-track artwork).
+class SwarvaWelcomeHeroCard extends StatelessWidget {
+  final String assetPath;
+  final double height;
+  final VoidCallback onPlay;
 
-  const _HeroPlayButton({required this.onPressed});
+  const SwarvaWelcomeHeroCard({
+    super.key,
+    required this.assetPath,
+    required this.height,
+    required this.onPlay,
+  });
+
+  static const BorderRadius _cardRadius = BorderRadius.all(Radius.circular(22));
 
   @override
   Widget build(BuildContext context) {
     return Material(
       color: Colors.transparent,
-      shape: const CircleBorder(),
       child: InkWell(
-        key: const ValueKey('hero_card_play_button'),
-        onTap: onPressed,
-        customBorder: const CircleBorder(),
-        child: Ink(
-          width: 46,
-          height: 46,
+        key: const ValueKey('hero_welcome_card'),
+        onTap: onPlay,
+        borderRadius: _cardRadius,
+        child: Container(
+          height: height,
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: const LinearGradient(
-              colors: [
-                AppColors.pinkAccent,
-                AppColors.primary,
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+            color: const Color(0xFFF0F7FE),
+            borderRadius: _cardRadius,
+            border: Border.all(
+              color: AppColors.cardBorder,
+              width: 1.2,
             ),
-            boxShadow: [
+            boxShadow: const [
               BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.45),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
+                color: Color(0x240EA5E9),
+                blurRadius: 20,
+                offset: Offset(0, 8),
               ),
             ],
           ),
-          child: const Center(
-            child: Icon(
-              Icons.play_arrow_rounded,
-              color: Colors.white,
-              size: 28,
+          child: ClipRRect(
+            borderRadius: const BorderRadius.all(Radius.circular(21)),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.asset(
+                  assetPath,
+                  fit: BoxFit.cover,
+                  alignment: Alignment.centerRight,
+                  errorBuilder: (_, __, ___) => const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Color(0xFFFFFFFF), Color(0xFFD6EEFF)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                    ),
+                  ),
+                ),
+                // Soft left ice-white fade so black headline stays razor sharp
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        Color(0xF5FFFFFF),
+                        Color(0xCCFFFFFF),
+                        Color(0x14FFFFFF),
+                      ],
+                      stops: [0.0, 0.44, 0.78],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text(
+                        'WELCOME TO SWARVA',
+                        style: TextStyle(
+                          color: AppColors.swarvaSkyDeep,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      RichText(
+                        maxLines: 2,
+                        text: TextSpan(
+                          style: AppTextStyles.h2.copyWith(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w800,
+                            height: 1.15,
+                            color: AppColors.swarvaBlack,
+                          ),
+                          children: const [
+                            TextSpan(text: 'Feel the '),
+                            TextSpan(
+                              text: 'Music',
+                              style: TextStyle(color: AppColors.swarvaSky),
+                            ),
+                            TextSpan(text: '\nLike Never Before'),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _HeroPlayButton(
+                        onPressed: onPlay,
+                        label: 'Play Now',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroPlayButton extends StatelessWidget {
+  final VoidCallback onPressed;
+  final String? label;
+
+  const _HeroPlayButton({
+    required this.onPressed,
+    this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isPill = label != null && label!.isNotEmpty;
+
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        key: const ValueKey('hero_card_play_button'),
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(999),
+        child: Ink(
+          padding: isPill
+              ? const EdgeInsets.symmetric(horizontal: 18, vertical: 10)
+              : null,
+          width: isPill ? null : 46,
+          height: isPill ? null : 46,
+          decoration: BoxDecoration(
+            color: isPill ? AppColors.swarvaBlack : Colors.white,
+            borderRadius: BorderRadius.circular(999),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x3D0B0F17),
+                blurRadius: 12,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.play_arrow_rounded,
+                color: isPill ? Colors.white : AppColors.swarvaBlack,
+                size: isPill ? 18 : 28,
+              ),
+              if (isPill) ...[
+                const SizedBox(width: 4),
+                Text(
+                  label!,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),
@@ -289,7 +439,7 @@ class _HeroCoverImageState extends State<_HeroCoverImage> {
       decoration: const BoxDecoration(
         color: AppColors.surface2,
         gradient: LinearGradient(
-          colors: [AppColors.surface3, AppColors.surface1],
+          colors: [Color(0xFFE0F2FE), Color(0xFFBAE6FD)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -299,8 +449,8 @@ class _HeroCoverImageState extends State<_HeroCoverImage> {
         initial,
         style: AppTextStyles.displayTitle.copyWith(
           fontSize: 56,
-          fontWeight: FontWeight.w700,
-          color: AppColors.primarySoft.withValues(alpha: 0.7),
+          fontWeight: FontWeight.w800,
+          color: AppColors.swarvaBlack.withValues(alpha: 0.45),
         ),
       ),
     );

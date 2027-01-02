@@ -1,15 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
+import '../widgets/swarva_brand_logo.dart';
 
-/// Swarva Official Splash Screen
-///
-/// Implements the Swarva App Icon and Splash Screen Spec:
-/// - Brand Background: #121014 with subtle violet/coral ambient radial glow
-/// - Icon Entrance: S-ribbon scales gently from 90% to 100% and fades in over 500ms
-/// - Title Entrance: "Swarva" fades in beneath the icon in clean off-white with generous letter spacing
-/// - Respects reduced motion settings
-/// - Zero color jump, zero white/black flash on transition
+/// SWARVA Official Launch Splash Screen (White, Sky-Blue & Black theme).
 class SwarvaSplashScreen extends StatefulWidget {
   const SwarvaSplashScreen({super.key});
 
@@ -34,7 +28,6 @@ class _SwarvaSplashScreenState extends State<SwarvaSplashScreen>
       duration: const Duration(milliseconds: 900),
     );
 
-    // Icon entrance: 0% to 60% of timeline (0 - 540ms), scale 90% -> 100%
     _iconScale = Tween<double>(begin: 0.90, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
@@ -49,7 +42,6 @@ class _SwarvaSplashScreenState extends State<SwarvaSplashScreen>
       ),
     );
 
-    // Text entrance: 35% to 85% of timeline (315 - 765ms)
     _textOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
@@ -57,14 +49,13 @@ class _SwarvaSplashScreenState extends State<SwarvaSplashScreen>
       ),
     );
 
-    _textSlide = Tween<double>(begin: 6.0, end: 0.0).animate(
+    _textSlide = Tween<double>(begin: 8.0, end: 0.0).animate(
       CurvedAnimation(
         parent: _controller,
         curve: const Interval(0.35, 0.85, curve: Curves.easeOutCubic),
       ),
     );
 
-    // Start entrance animation
     _controller.forward();
   }
 
@@ -76,48 +67,43 @@ class _SwarvaSplashScreenState extends State<SwarvaSplashScreen>
 
   @override
   Widget build(BuildContext context) {
-    // Respect system setting for reduced motion
     final reduceMotion = MediaQuery.of(context).disableAnimations;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
         systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarIconBrightness: Brightness.light,
+        systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: AppColors.swarvaBgDark,
+        backgroundColor: Colors.white,
         body: Stack(
           fit: StackFit.expand,
           children: [
-            // Subtle background radial glow (soft violet & coral hint on dark)
-            Positioned.fill(
-              child: Container(
-                decoration: const BoxDecoration(
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
                   gradient: RadialGradient(
-                    center: Alignment(0.0, -0.1),
-                    radius: 0.85,
+                    center: Alignment(0.0, -0.08),
+                    radius: 0.9,
                     colors: [
-                      Color(0xFF1E1728), // Faint violet glow
-                      Color(0xFF121014), // Brand dark background #121014
+                      Color(0xFFE0F2FE), // Soft sky-blue halo
+                      Color(0xFFF7FBFF),
+                      Color(0xFFFFFFFF),
                     ],
-                    stops: [0.0, 1.0],
+                    stops: [0.0, 0.55, 1.0],
                   ),
                 ),
               ),
             ),
-
-            // Centered Icon & Swarva Typography
             Center(
               child: reduceMotion
                   ? _buildStaticContent()
                   : AnimatedBuilder(
                       animation: _controller,
-                      builder: (context, child) {
-                        return _buildAnimatedContent();
-                      },
+                      builder: (context, child) => _buildAnimatedContent(),
                     ),
             ),
           ],
@@ -126,48 +112,63 @@ class _SwarvaSplashScreenState extends State<SwarvaSplashScreen>
     );
   }
 
+  Widget _buildIconBadge() {
+    return Container(
+      width: 132,
+      height: 132,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(34),
+        border: Border.all(color: const Color(0xFFD6E6F5), width: 1.5),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x2B0EA5E9),
+            blurRadius: 34,
+            offset: Offset(0, 14),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(14),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Image.asset(
+          'assets/icon/splash_icon.png',
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+          errorBuilder: (_, __, ___) => const Center(
+            child: SwarvaBrandLogo(
+              markHeight: 38,
+              showWordmark: false,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildAnimatedContent() {
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // S-Ribbon Icon with soft ease-out scale & fade
         Opacity(
           opacity: _iconOpacity.value,
           child: Transform.scale(
             scale: _iconScale.value,
-            child: SizedBox(
-              width: 140,
-              height: 140,
-              child: Image.asset(
-                'assets/icon/splash_icon.png',
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.high,
-                errorBuilder: (_, __, ___) => const Icon(
-                  Icons.music_note_rounded,
-                  size: 90,
-                  color: AppColors.swarvaCoral,
-                ),
-              ),
-            ),
+            child: _buildIconBadge(),
           ),
         ),
-
-        const SizedBox(height: 20),
-
-        // "Swarva" Brand Typography in clean off-white with generous letter spacing
+        const SizedBox(height: 22),
         Opacity(
           opacity: _textOpacity.value,
           child: Transform.translate(
             offset: Offset(0, _textSlide.value),
             child: const Text(
-              'Swarva',
+              'SWARVA',
               style: TextStyle(
-                fontFamily: 'sans-serif',
-                color: AppColors.swarvaOffWhite,
+                color: AppColors.swarvaBlack,
                 fontSize: 28,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 4.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 5.0,
               ),
             ),
           ),
@@ -179,31 +180,16 @@ class _SwarvaSplashScreenState extends State<SwarvaSplashScreen>
   Widget _buildStaticContent() {
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        SizedBox(
-          width: 140,
-          height: 140,
-          child: Image.asset(
-            'assets/icon/splash_icon.png',
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
-            errorBuilder: (_, __, ___) => const Icon(
-              Icons.music_note_rounded,
-              size: 90,
-              color: AppColors.swarvaCoral,
-            ),
-          ),
-        ),
-        const SizedBox(height: 20),
+        _buildIconBadge(),
+        const SizedBox(height: 22),
         const Text(
-          'Swarva',
+          'SWARVA',
           style: TextStyle(
-            fontFamily: 'sans-serif',
-            color: AppColors.swarvaOffWhite,
+            color: AppColors.swarvaBlack,
             fontSize: 28,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 4.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 5.0,
           ),
         ),
       ],

@@ -37,7 +37,7 @@ class AudiobookDetailsScreen extends StatelessWidget {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary, size: 20),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text('Audiobook', style: AppTextStyles.h3),
@@ -133,11 +133,11 @@ class AudiobookDetailsScreen extends StatelessWidget {
                     child: Center(
                       child: Text(
                         '${chapter.chapterNumber}',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                        style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 13),
                       ),
                     ),
                   ),
-                  title: Text(chapter.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
+                  title: Text(chapter.title, style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 14)),
                   subtitle: Text(_formatDuration(chapter.durationSeconds), style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                   trailing: IconButton(
                     icon: const Icon(Icons.play_circle_fill_rounded, color: AppColors.accentTeal, size: 28),

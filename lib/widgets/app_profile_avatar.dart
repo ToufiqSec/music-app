@@ -35,7 +35,7 @@ class AppProfileAvatar extends StatelessWidget {
           fallbackContent = Text(
             initial,
             style: TextStyle(
-              color: Colors.white,
+              color: AppColors.swarvaBlack,
               fontSize: size * 0.42,
               fontWeight: FontWeight.bold,
             ),
@@ -44,7 +44,7 @@ class AppProfileAvatar extends StatelessWidget {
           fallbackContent = Icon(
             Icons.person_rounded,
             size: size * 0.55,
-            color: Colors.white70,
+            color: AppColors.swarvaBlack,
           );
         }
 
@@ -91,12 +91,10 @@ class AppProfileAvatar extends StatelessWidget {
                   height: size,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: AppColors.surface2.withValues(alpha: 0.85),
+                    color: AppColors.surface1,
                     border: Border.all(
-                      color: isAuthenticated
-                          ? AppColors.primarySoft.withValues(alpha: 0.7)
-                          : AppColors.primarySoft.withValues(alpha: 0.35),
-                      width: 1.2,
+                      color: AppColors.swarvaSky,
+                      width: 1.8,
                     ),
                   ),
                   child: content,

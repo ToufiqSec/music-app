@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Swarva Brand Palette -->
-    <color name="swarva_background_dark">#121014</color>
-    <color name="swarva_coral">#F2566B</color>
-    <color name="swarva_peach">#FFB48A</color>
-    <color name="swarva_pink">#E070A8</color>
-    <color name="swarva_violet">#9B4FD8</color>
-    <color name="swarva_deep_purple">#6A3FC8</color>
+    <!-- SWARVA Brand Palette (White, Sky-Blue & Black) -->
+    <color name="swarva_background_dark">#F4F8FC</color>
+    <color name="swarva_coral">#0EA5E9</color>
+    <color name="swarva_peach">#38BDF8</color>
+    <color name="swarva_pink">#0EA5E9</color>
+    <color name="swarva_violet">#0284C7</color>
+    <color name="swarva_deep_purple">#0B0F17</color>
 
-    <!-- Launcher & Splash Mappings (Unified #121014 to eliminate color jumps) -->
-    <color name="ic_launcher_background">#121014</color>
-    <color name="splash_background">#121014</color>
+    <!-- Launcher & Splash Mappings -->
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="splash_background">#FFFFFF</color>
 </resources>

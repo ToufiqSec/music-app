@@ -123,7 +123,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                     children: [
                       Text('Choose a Playlist', style: AppTextStyles.h3),
                       IconButton(
-                        icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                        icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
                         onPressed: () => Navigator.of(ctx).pop(),
                       ),
                     ],
@@ -144,7 +144,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                           ),
                           child: const Icon(Icons.playlist_play_rounded, color: AppColors.accentTeal),
                         ),
-                        title: Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                        title: Text(name, style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
                         subtitle: Text('$trackCount songs', style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                         onTap: () async {
                           Navigator.of(ctx).pop();
@@ -198,7 +198,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
               if (member.isController)
                 ListTile(
                   leading: const Icon(Icons.remove_circle_outline_rounded, color: AppColors.warning),
-                  title: const Text('Remove as Controller', style: TextStyle(color: Colors.white)),
+                  title: const Text('Remove as Controller', style: TextStyle(color: AppColors.textPrimary)),
                   subtitle: const Text('Member becomes a listener only', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                   onTap: () {
                     Navigator.of(ctx).pop();
@@ -208,7 +208,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
               else
                 ListTile(
                   leading: const Icon(Icons.verified_user_rounded, color: AppColors.accentTeal),
-                  title: const Text('Make Controller', style: TextStyle(color: Colors.white)),
+                  title: const Text('Make Controller', style: TextStyle(color: AppColors.textPrimary)),
                   subtitle: const Text('Allow member to pause, play, and edit the queue', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                   onTap: () {
                     Navigator.of(ctx).pop();
@@ -260,7 +260,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
             children: [
               const Icon(Icons.meeting_room_outlined, size: 48, color: AppColors.textSecondary),
               const SizedBox(height: 16),
-              const Text('No active room session.', style: TextStyle(color: Colors.white70)),
+              const Text('No active room session.', style: TextStyle(color: AppColors.textSecondary)),
               const SizedBox(height: 16),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(backgroundColor: AppColors.primarySoft),
@@ -288,7 +288,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
         elevation: 0,
         leading: IconButton(
           tooltip: 'Minimize Room (Keeps playing)',
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white, size: 30),
+          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textPrimary, size: 30),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: GestureDetector(
@@ -308,7 +308,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                 Text(
                   currentRoom.code,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: AppColors.textPrimary,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 2,
                     fontSize: 14,
@@ -338,7 +338,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                 const SizedBox(width: 4),
                 Text(
                   '${roomProvider.memberCount}',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                  style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 12),
                 ),
               ],
             ),
@@ -347,7 +347,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
 
           // Three Dot Menu (Spec Section 7.3)
           PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
+            icon: const Icon(Icons.more_vert_rounded, color: AppColors.textPrimary),
             color: AppColors.surface1,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
             onSelected: (val) {
@@ -366,9 +366,9 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                 value: 'share',
                 child: Row(
                   children: [
-                    Icon(Icons.share_rounded, size: 18, color: Colors.white),
+                    Icon(Icons.share_rounded, size: 18, color: AppColors.textPrimary),
                     SizedBox(width: 12),
-                    Text('Share Invite Code', style: TextStyle(color: Colors.white)),
+                    Text('Share Invite Code', style: TextStyle(color: AppColors.textPrimary)),
                   ],
                 ),
               ),
@@ -482,7 +482,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                       icon: Icon(
                         Icons.skip_previous_rounded,
                         size: 32,
-                        color: canControl ? Colors.white : AppColors.iconDisabled,
+                        color: canControl ? AppColors.textPrimary : AppColors.iconDisabled,
                       ),
                       onPressed: canControl
                           ? () => roomProvider.sendPrevious()
@@ -526,7 +526,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                       icon: Icon(
                         Icons.skip_next_rounded,
                         size: 32,
-                        color: canControl ? Colors.white : AppColors.iconDisabled,
+                        color: canControl ? AppColors.textPrimary : AppColors.iconDisabled,
                       ),
                       onPressed: canControl
                           ? () => roomProvider.sendNext()
@@ -550,7 +550,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
             controller: _tabController,
             indicatorColor: AppColors.accentTeal,
             indicatorWeight: 2.5,
-            labelColor: Colors.white,
+            labelColor: AppColors.swarvaSkyDeep,
             unselectedLabelColor: AppColors.textSecondary,
             labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
             tabs: [
@@ -668,7 +668,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
             children: [
               const Icon(Icons.playlist_remove_rounded, size: 44, color: AppColors.textTertiary),
               const SizedBox(height: 12),
-              const Text('The room queue is empty', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
+              const Text('The room queue is empty', style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
               Text(
                 canManage
@@ -733,7 +733,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                   ),
                 ),
               ),
-              title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+              title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
               subtitle: Text('${track.artist} • Added by ${item.addedByName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.textSecondary, fontSize: 11)),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -779,7 +779,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
               ),
             ),
           ),
-          title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+          title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
           subtitle: Text('${track.artist} • Added by ${item.addedByName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.textSecondary, fontSize: 11)),
         );
       },
@@ -814,7 +814,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                 child: Center(
                   child: Text(
                     member.displayName.isNotEmpty ? member.displayName[0].toUpperCase() : '?',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                    style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 16),
                   ),
                 ),
               ),
@@ -837,7 +837,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
           ),
           title: Text(
             member.displayName,
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14),
+            style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 14),
           ),
           subtitle: Text(
             member.isOnline ? 'Online' : 'Offline',
@@ -895,7 +895,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
               SizedBox(height: 12),
               Text(
                 'Only the host and controllers can add songs.',
-                style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold),
+                style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.bold),
               ),
               SizedBox(height: 6),
               Text(
@@ -918,7 +918,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
               Expanded(
                 child: TextField(
                   controller: _searchController,
-                  style: const TextStyle(color: Colors.white),
+                  style: const TextStyle(color: AppColors.textPrimary),
                   decoration: InputDecoration(
                     hintText: 'Search songs to add...',
                     hintStyle: const TextStyle(color: AppColors.textTertiary, fontSize: 13),
@@ -1011,7 +1011,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                               ),
                             ),
                           ),
-                          title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                          title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
                           subtitle: Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.textSecondary, fontSize: 11)),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -1035,7 +1035,7 @@ class _RoomScreenState extends State<RoomScreen> with SingleTickerProviderStateM
                               // Add to Queue
                               IconButton(
                                 tooltip: 'Add to Queue',
-                                icon: const Icon(Icons.add_circle_outline_rounded, color: Colors.white70, size: 24),
+                                icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.iconIdle, size: 24),
                                 onPressed: () {
                                   roomProvider.addToQueue(track);
                                   ScaffoldMessenger.of(context).showSnackBar(

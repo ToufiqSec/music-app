@@ -171,7 +171,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return AlertDialog(
           backgroundColor: AppColors.surface1,
           shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderLarge),
-          title: const Text('Sign Out', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          title: const Text('Sign Out', style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
           content: const Text(
             'Are you sure you want to sign out? Your cached offline tracks will remain on this device.',
             style: TextStyle(color: AppColors.textSecondary),
@@ -921,7 +921,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           return AlertDialog(
             backgroundColor: AppColors.surface1,
             shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderLarge),
-            title: const Text('Groq AI API Key', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            title: const Text('Groq AI API Key', style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,

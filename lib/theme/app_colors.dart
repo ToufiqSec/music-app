@@ -1,77 +1,84 @@
 import 'package:flutter/material.dart';
 
-/// Premium Glassmorphism & Liquid UI Color System.
-/// Matches Theme: Dark Purple, Soft Pink & Glossy Effects.
+/// SWARVA Premium White, Sky-Blue & Black Design System.
+/// Preserves legacy token names so all screens and widgets stay compatible.
 class AppColors {
-  // Swarva Official Brand Colors (from App Icon & Splash Spec)
-  static const Color swarvaBgDark = Color(0xFF121014); // #121014 Background dark
-  static const Color swarvaCoral = Color(0xFFF2566B); // #F2566B Coral
-  static const Color swarvaPeach = Color(0xFFFFB48A); // #FFB48A Peach
-  static const Color swarvaPink = Color(0xFFE070A8); // #E070A8 Pink
-  static const Color swarvaViolet = Color(0xFF9B4FD8); // #9B4FD8 Violet
-  static const Color swarvaDeepPurple = Color(0xFF6A3FC8); // #6A3FC8 Deep purple
-  static const Color swarvaOffWhite = Color(0xFFF3EEF6); // Clean off-white for Swarva text
+  // SWARVA Official Brand Colors (White, Sky-Blue & Black)
+  static const Color swarvaBgDark = Color(0xFFF4F8FC); // Clean Ice-White Canvas
+  static const Color swarvaBgLight = Color(0xFFFFFFFF);
+  static const Color swarvaSky = Color(0xFF0EA5E9); // Vibrant Sky Blue
+  static const Color swarvaSkyLight = Color(0xFF38BDF8); // Luminous Sky Blue
+  static const Color swarvaSkyPale = Color(0xFFE0F2FE); // Soft Sky Tint
+  static const Color swarvaSkyDeep = Color(0xFF0284C7); // Deep Sky Blue (AA contrast on white)
+  static const Color swarvaBlack = Color(0xFF0B0F17); // Sleek Deep Black
+  static const Color swarvaCoral = swarvaSky; // Unified accent alias
+  static const Color swarvaPeach = swarvaSkyLight;
+  static const Color swarvaPink = swarvaSky;
+  static const Color swarvaViolet = swarvaSkyDeep;
+  static const Color swarvaDeepPurple = swarvaBlack;
+  static const Color swarvaOffWhite = swarvaBlack; // Ink alias for splash wordmark
 
   // Main Background & Canvas
-  static const Color bgBase = Color(0xFF0B0A12); // Main Background #0B0A12
+  static const Color bgBase = Color(0xFFF4F8FC);
   static const Color backgroundLayer0 = bgBase;
-  static const Color bgDeep = Color(0xFF0B0A12);
-  static const Color canvasLight = Color(0xFFF7F5F8);
+  static const Color bgDeep = Color(0xFFF4F8FC);
+  static const Color canvasLight = Color(0xFFFFFFFF);
 
-  // Surfaces & Glassmorphism Cards
-  static const Color surface1 = Color(0xFF191724); // Card Background #191724
-  static const Color surface2 = Color(0xFF232032); // Elevated Glass Surface
-  static const Color surface3 = Color(0xFF2E2A42);
-  static const Color surfaceGlow = Color(0xFF382F56);
-  static const Color cardBg = surface1; // Card Background #191724
+  // Surfaces & Frosted White Glass Cards
+  static const Color surface1 = Color(0xFFFFFFFF); // Pure White Card
+  static const Color surface2 = Color(0xFFEAF3FC); // Soft Ice-Blue Pill / Input
+  static const Color surface3 = Color(0xFFD6E8F8); // Elevated Ice-Blue Surface
+  static const Color surfaceGlow = Color(0xFFBAE6FD);
+  static const Color cardBg = surface1;
 
-  // Brand, Purples & Pinks
-  static const Color primary = Color(0xFF7955D9); // Deep Purple #7955D9
-  static const Color primarySoft = Color(0xFFA78BFA); // Soft Purple #A78BFA
-  static const Color pinkAccent = Color(0xFFE8A1D1); // Pink Accent #E8A1D1
-  static const Color deepPurple = primary;
-  static const Color softPurple = primarySoft;
-  static const Color sunsetPink = Color(0xFFE8A1D1);
-  static const Color sunsetCoral = Color(0xFFE8A1D1);
-  static const Color sunsetViolet = Color(0xFF7955D9);
-  static const Color accentTeal = Color(0xFF5EEAD4);
+  // Brand Accents (Sky-Blue & Black)
+  static const Color primary = Color(0xFF0EA5E9); // Sky Blue
+  static const Color primarySoft = Color(0xFF0284C7); // Accessible Deep Sky Blue (4.6:1 w/ white)
+  static const Color pinkAccent = Color(0xFF0EA5E9); // Unified Sky Blue alias
+  static const Color deepPurple = Color(0xFF0284C7);
+  static const Color softPurple = Color(0xFF0EA5E9);
+  static const Color sunsetPink = Color(0xFF38BDF8);
+  static const Color sunsetCoral = Color(0xFF0EA5E9);
+  static const Color sunsetViolet = Color(0xFF0284C7);
+  static const Color accentTeal = Color(0xFF0284C7);
 
-  // Glass Borders & Highlights
-  static const Color cardBorder = Color(0x33A78BFA);
-  static const Color glassBorder = Color(0x2EFFFFFF);
-  static const Color glassBorderHighlight = Color(0x59E8A1D1);
-  static const Color glassFill = Color(0x80191724);
+  // Borders & Glass Highlights
+  static const Color cardBorder = Color(0xFFD6E6F5);
+  static const Color glassBorder = Color(0xCCFFFFFF);
+  static const Color glassBorderHighlight = Color(0x660EA5E9);
+  static const Color glassFill = Color(0xE8FFFFFF);
 
-  // Text
-  static const Color textPrimary = Color(0xFFFFFFFF); // Primary Text #FFFFFF
-  static const Color textSecondary = Color(0xFFAAA5B8); // Secondary Text #AAA5B8
+  // Text (Crisp Black & Cool Slate)
+  static const Color textPrimary = Color(0xFF0B0F17);
+  static const Color textSecondary = Color(0xFF526277);
   static const Color primaryText = textPrimary;
   static const Color secondaryText = textSecondary;
-  static const Color textTertiary = Color(0xFF837D94);
-  static const Color textMuted = Color(0xFF6E6880);
-  static const Color textOnLight = Color(0xFF1E1B24);
+  static const Color textTertiary = Color(0xFF6B7C93);
+  static const Color textMuted = Color(0xFF7D8FA6);
+  static const Color textOnLight = Color(0xFF0B0F17);
+  static const Color textOnDark = Color(0xFFFFFFFF);
 
   // Controls & Icons
-  static const Color controlLight = Color(0xFFF0EBF8);
-  static const Color controlLightIcon = Color(0xFF0B0A12);
-  static const Color iconIdle = Color(0xFFAAA5B8);
-  static const Color iconActive = Color(0xFFFFFFFF);
-  static const Color iconDisabled = Color(0xFF555060);
-  static const Color scrim = Color(0x800B0A12);
+  static const Color controlLight = Color(0xFF0B0F17); // Sleek black pill button
+  static const Color controlLightIcon = Color(0xFFFFFFFF);
+  static const Color iconIdle = Color(0xFF475569);
+  static const Color iconActive = Color(0xFF0B0F17);
+  static const Color iconDisabled = Color(0xFF94A3B8);
+  static const Color scrim = Color(0x800B0F17);
 
   // Status
-  static const Color success = Color(0xFF7EE0B5);
-  static const Color warning = Color(0xFFF5C97A);
-  static const Color error = Color(0xFFFF8FA3);
+  static const Color success = Color(0xFF059669);
+  static const Color warning = Color(0xFFD97706);
+  static const Color error = Color(0xFFDC2626);
 
   // Gradients
   static const LinearGradient pageGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: [
-      Color(0xFF140F26),
-      Color(0xFF0B0A12),
-      Color(0xFF0E0B18),
+      Color(0xFFFFFFFF),
+      Color(0xFFF2F8FE),
+      Color(0xFFE8F3FC),
     ],
   );
 
@@ -79,8 +86,8 @@ class AppColors {
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: [
-      Color(0xFF7955D9),
-      Color(0xFFE8A1D1),
+      Color(0xFF0284C7),
+      Color(0xFF38BDF8),
     ],
   );
 
@@ -89,7 +96,7 @@ class AppColors {
     end: Alignment.bottomCenter,
     colors: [
       Colors.transparent,
-      Color(0xCC0B0A12),
+      Color(0xCC0B0F17),
     ],
   );
 
@@ -97,8 +104,8 @@ class AppColors {
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: [
-      Color(0x5928233C),
-      Color(0x40191724),
+      Color(0xF5FFFFFF),
+      Color(0xEAF0F7FE),
     ],
   );
 
@@ -106,9 +113,9 @@ class AppColors {
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: [
-      Color(0xFF261D42),
-      Color(0xFF191724),
-      Color(0xFF0B0A12),
+      Color(0xFF142238),
+      Color(0xFF0D1420),
+      Color(0xFF070A10),
     ],
   );
 
@@ -117,7 +124,7 @@ class AppColors {
     end: Alignment.bottomCenter,
     colors: [
       Colors.transparent,
-      Color(0xE60B0A12),
+      Color(0xD90B0F17),
     ],
   );
 
@@ -126,7 +133,7 @@ class AppColors {
     end: Alignment.bottomCenter,
     colors: [
       Colors.transparent,
-      Color(0xB30B0A12),
+      Color(0xA60B0F17),
     ],
   );
 }

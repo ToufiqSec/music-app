@@ -501,6 +501,7 @@ class _UpdateDialogState extends State<UpdateDialog> with WidgetsBindingObserver
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primarySoft,
+                foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: AppRadii.borderPill),
               ),
               icon: const Icon(Icons.settings_rounded, size: 18),
@@ -607,7 +608,7 @@ class _UpdateDialogState extends State<UpdateDialog> with WidgetsBindingObserver
               child: Text(
                 'Update Now',
                 style: AppTextStyles.bodySmall.copyWith(
-                  color: AppColors.textPrimary,
+                  color: Colors.white,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -648,7 +649,7 @@ class _UpdateDialogState extends State<UpdateDialog> with WidgetsBindingObserver
               label: Text(
                 'Install Now',
                 style: AppTextStyles.bodySmall.copyWith(
-                  color: AppColors.textPrimary,
+                  color: Colors.white,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -686,7 +687,7 @@ class _UpdateDialogState extends State<UpdateDialog> with WidgetsBindingObserver
               label: Text(
                 'Retry',
                 style: AppTextStyles.bodySmall.copyWith(
-                  color: AppColors.textPrimary,
+                  color: Colors.white,
                   fontWeight: FontWeight.bold,
                 ),
               ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../theme/app_colors.dart';
@@ -6,14 +7,18 @@ import '../../music/models/music_models.dart';
 import 'featured_hero_selector.dart';
 import 'hero_carousel_card.dart';
 
-/// Swipeable Featured Hero Carousel for the Home screen.
+/// Swipeable, auto-advancing Featured Hero Slider for the SWARVA Home screen.
 ///
-/// Uses a [PageView] with `viewportFraction = 0.85` so neighbouring cards peek
-/// in at the edges slightly scaled down and dimmed, while all scroll/dot
-/// updates remain strictly scoped inside this widget without rebuilding Home.
+/// - Cycles through up to 10 featured tracks with smooth horizontal animation
+///   every 2 seconds.
+/// - Immediately pauses autoplay if the user manually swipes or taps a dot.
+/// - Never auto-plays audio: playback starts strictly when Play or a card is tapped.
+/// - All scroll/dot updates stay scoped inside this widget without rebuilding Home.
 class FeaturedHeroCarousel extends StatefulWidget {
   final List<YoutubeTrack> items;
   final bool isLoading;
+  final bool enableAutoPlay;
+  final String? welcomeBannerAsset;
   final void Function(YoutubeTrack track, List<YoutubeTrack> queue) onPlayTrack;
 
   const FeaturedHeroCarousel({
@@ -21,9 +26,14 @@ class FeaturedHeroCarousel extends StatefulWidget {
     required this.items,
     required this.onPlayTrack,
     this.isLoading = false,
+    this.enableAutoPlay = true,
+    this.welcomeBannerAsset,
   });
 
   static const double viewportFraction = 0.85;
+  static const Duration autoPlayInterval = Duration(seconds: 2);
+  static const Duration autoPlayAnimationDuration = Duration(milliseconds: 520);
+  static const Curve autoPlayCurve = Curves.easeInOutCubic;
   static const double _minCardHeight = 188.0;
   static const double _maxCardHeight = 300.0;
   static const double _heightWidthRatio = 0.58;
@@ -44,6 +54,15 @@ class _FeaturedHeroCarouselState extends State<FeaturedHeroCarousel> {
   late final PageController _pageController;
   late final ValueNotifier<int> _currentPageNotifier;
   late List<YoutubeTrack> _displayItems;
+  Timer? _autoPlayTimer;
+  bool _isAutoPlayPaused = false;
+
+  bool get _hasWelcomeSlide =>
+      widget.welcomeBannerAsset != null &&
+      widget.welcomeBannerAsset!.isNotEmpty &&
+      _displayItems.isNotEmpty;
+
+  int get _slideCount => _displayItems.length + (_hasWelcomeSlide ? 1 : 0);
 
   @override
   void initState() {
@@ -54,6 +73,7 @@ class _FeaturedHeroCarouselState extends State<FeaturedHeroCarousel> {
       initialPage: 0,
     );
     _currentPageNotifier = ValueNotifier<int>(0);
+    _syncAutoPlayTimer();
   }
 
   @override
@@ -63,8 +83,8 @@ class _FeaturedHeroCarouselState extends State<FeaturedHeroCarousel> {
     final listChanged = !_sameTrackIds(_displayItems, nextItems);
     _displayItems = nextItems;
 
-    if (listChanged && _displayItems.isNotEmpty) {
-      final safePage = _currentPageNotifier.value >= _displayItems.length ? 0 : _currentPageNotifier.value;
+    if (listChanged && _slideCount > 0) {
+      final safePage = _currentPageNotifier.value >= _slideCount ? 0 : _currentPageNotifier.value;
       if (_currentPageNotifier.value != safePage) {
         _currentPageNotifier.value = safePage;
       }
@@ -76,6 +96,11 @@ class _FeaturedHeroCarouselState extends State<FeaturedHeroCarousel> {
         });
       }
     }
+
+    if (!oldWidget.enableAutoPlay && widget.enableAutoPlay) {
+      _isAutoPlayPaused = false;
+    }
+    _syncAutoPlayTimer();
   }
 
   bool _sameTrackIds(List<YoutubeTrack> a, List<YoutubeTrack> b) {
@@ -86,8 +111,45 @@ class _FeaturedHeroCarouselState extends State<FeaturedHeroCarousel> {
     return true;
   }
 
+  void _syncAutoPlayTimer() {
+    final shouldRun =
+        widget.enableAutoPlay && !_isAutoPlayPaused && _slideCount > 1;
+    if (!shouldRun) {
+      _autoPlayTimer?.cancel();
+      _autoPlayTimer = null;
+      return;
+    }
+    _autoPlayTimer ??= Timer.periodic(
+      FeaturedHeroCarousel.autoPlayInterval,
+      (_) => _advanceSlide(),
+    );
+  }
+
+  void _advanceSlide() {
+    if (!mounted ||
+        _isAutoPlayPaused ||
+        !_pageController.hasClients ||
+        _slideCount <= 1) {
+      return;
+    }
+    final nextPage = (_currentPageNotifier.value + 1) % _slideCount;
+    _pageController.animateToPage(
+      nextPage,
+      duration: FeaturedHeroCarousel.autoPlayAnimationDuration,
+      curve: FeaturedHeroCarousel.autoPlayCurve,
+    );
+  }
+
+  void _pauseAutoPlay() {
+    if (_isAutoPlayPaused) return;
+    _isAutoPlayPaused = true;
+    _autoPlayTimer?.cancel();
+    _autoPlayTimer = null;
+  }
+
   @override
   void dispose() {
+    _autoPlayTimer?.cancel();
     _pageController.dispose();
     _currentPageNotifier.dispose();
     super.dispose();
@@ -118,8 +180,8 @@ class _FeaturedHeroCarouselState extends State<FeaturedHeroCarousel> {
           return const SizedBox.shrink(key: ValueKey('hero_carousel_empty'));
         }
 
-        // Single-item case: keep centered without empty edge peeking or scroll jitter
-        if (_displayItems.length == 1) {
+        // Single-item case (no welcome slide): render cleanly centered
+        if (_slideCount == 1) {
           final track = _displayItems.first;
           return Column(
             key: const ValueKey('hero_carousel_single'),
@@ -147,57 +209,79 @@ class _FeaturedHeroCarouselState extends State<FeaturedHeroCarousel> {
           children: [
             SizedBox(
               height: cardHeight,
-              child: PageView.builder(
-                controller: _pageController,
-                physics: const PageScrollPhysics(),
-                itemCount: _displayItems.length,
-                onPageChanged: (index) {
-                  if (_currentPageNotifier.value != index) {
-                    _currentPageNotifier.value = index;
+              child: NotificationListener<ScrollStartNotification>(
+                onNotification: (notification) {
+                  // Only pause on genuine user drag, never on programmatic animateToPage.
+                  if (notification.dragDetails != null) {
+                    _pauseAutoPlay();
                   }
+                  return false;
                 },
-                itemBuilder: (context, index) {
-                  final track = _displayItems[index];
-                  return AnimatedBuilder(
-                    animation: _pageController,
-                    builder: (context, child) {
-                      double page = _currentPageNotifier.value.toDouble();
-                      if (_pageController.position.haveDimensions) {
-                        page = _pageController.page ?? page;
-                      }
-                      final distance = (page - index).abs().clamp(0.0, 1.0);
-                      final scale = 1.0 - (distance * 0.09);
-                      final opacity = 1.0 - (distance * 0.32);
+                child: PageView.builder(
+                  controller: _pageController,
+                  physics: const PageScrollPhysics(),
+                  itemCount: _slideCount,
+                  onPageChanged: (index) {
+                    if (_currentPageNotifier.value != index) {
+                      _currentPageNotifier.value = index;
+                    }
+                  },
+                  itemBuilder: (context, index) {
+                    final isWelcome = _hasWelcomeSlide && index == 0;
+                    final track = isWelcome
+                        ? _displayItems.first
+                        : _displayItems[_hasWelcomeSlide ? index - 1 : index];
 
-                      return Transform.scale(
-                        scale: scale,
-                        child: Opacity(
-                          opacity: opacity,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: HeroCarouselCard(
-                        key: ValueKey('hero_card_${track.id}'),
-                        trackId: track.id,
-                        title: track.title,
-                        artist: track.artist,
-                        imageUrl: track.thumbnailUrl,
-                        height: cardHeight,
-                        onPlay: () => _handlePlay(track),
+                    final Widget cardWidget = isWelcome
+                        ? SwarvaWelcomeHeroCard(
+                            assetPath: widget.welcomeBannerAsset!,
+                            height: cardHeight,
+                            onPlay: () => _handlePlay(track),
+                          )
+                        : HeroCarouselCard(
+                            key: ValueKey('hero_card_${track.id}'),
+                            trackId: track.id,
+                            title: track.title,
+                            artist: track.artist,
+                            imageUrl: track.thumbnailUrl,
+                            height: cardHeight,
+                            onPlay: () => _handlePlay(track),
+                          );
+
+                    return AnimatedBuilder(
+                      animation: _pageController,
+                      builder: (context, child) {
+                        double page = _currentPageNotifier.value.toDouble();
+                        if (_pageController.position.haveDimensions) {
+                          page = _pageController.page ?? page;
+                        }
+                        final distance = (page - index).abs().clamp(0.0, 1.0);
+                        final scale = 1.0 - (distance * 0.08);
+                        final opacity = 1.0 - (distance * 0.28);
+
+                        return Transform.scale(
+                          scale: scale,
+                          child: Opacity(
+                            opacity: opacity,
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: cardWidget,
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
             const SizedBox(height: 12),
             _HeroPageIndicator(
-              count: _displayItems.length,
+              count: _slideCount,
               currentPageNotifier: _currentPageNotifier,
               onDotTap: (index) {
+                _pauseAutoPlay();
                 if (_pageController.hasClients) {
                   _pageController.animateToPage(
                     index,
@@ -239,17 +323,17 @@ class _HeroPageIndicator extends StatelessWidget {
               onTap: () => onDotTap(index),
               behavior: HitTestBehavior.opaque,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
                 child: AnimatedContainer(
                   key: ValueKey('hero_dot_$index'),
                   duration: AppMotion.durationBase,
                   curve: AppMotion.curveStandard,
-                  width: isActive ? 22 : 7,
-                  height: 7,
+                  width: isActive ? 20 : 6.5,
+                  height: 6.5,
                   decoration: BoxDecoration(
                     color: isActive
-                        ? AppColors.primarySoft
-                        : Colors.white.withValues(alpha: 0.28),
+                        ? AppColors.swarvaSky
+                        : const Color(0xFFBBD4EC),
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
@@ -300,8 +384,8 @@ class _HeroCarouselLoadingSkeletonState
 
   @override
   Widget build(BuildContext context) {
-    final cardWidth =
-        (widget.width * FeaturedHeroCarousel.viewportFraction).clamp(240.0, widget.width - 32);
+    final cardWidth = (widget.width * FeaturedHeroCarousel.viewportFraction)
+        .clamp(240.0, widget.width - 32);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -319,11 +403,9 @@ class _HeroCarouselLoadingSkeletonState
                   decoration: BoxDecoration(
                     color: AppColors.surface1,
                     borderRadius: BorderRadius.circular(22),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.08),
-                    ),
+                    border: Border.all(color: AppColors.cardBorder),
                     gradient: const LinearGradient(
-                      colors: [AppColors.surface2, AppColors.surface1],
+                      colors: [Color(0xFFFFFFFF), Color(0xFFE0F2FE)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -374,7 +456,6 @@ class _HeroCarouselLoadingSkeletonState
           ),
         ),
         const SizedBox(height: 12),
-        // Reserve identical height to page indicator row so loading -> loaded never jumps
         const SizedBox(height: 11),
       ],
     );

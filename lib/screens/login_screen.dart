@@ -131,13 +131,13 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                 style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary, height: 1.4),
               ),
               const SizedBox(height: 14),
-              const Text('Project ID:', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+              const Text('Project ID:', style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 12)),
               const SelectableText('music-app-a5168', style: TextStyle(color: AppColors.primarySoft, fontFamily: 'monospace', fontSize: 12)),
               const SizedBox(height: 10),
-              const Text('Package Name:', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+              const Text('Package Name:', style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 12)),
               const SelectableText('com.toufiqsec.music_app', style: TextStyle(color: AppColors.primarySoft, fontFamily: 'monospace', fontSize: 12)),
               const SizedBox(height: 10),
-              const Text('SHA-1 Fingerprint:', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+              const Text('SHA-1 Fingerprint:', style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 12)),
               const SelectableText('88:E6:E6:70:DB:6C:12:42:9B:B2:0F:45:A9:1A:0C:60:88:BF:53:07', style: TextStyle(color: AppColors.primarySoft, fontFamily: 'monospace', fontSize: 11)),
             ],
           ),
@@ -173,10 +173,10 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
               TextField(
                 controller: resetEmailController,
                 keyboardType: TextInputType.emailAddress,
-                style: const TextStyle(color: Colors.white),
+                style: const TextStyle(color: AppColors.textPrimary),
                 decoration: InputDecoration(
                   hintText: 'Email address',
-                  hintStyle: const TextStyle(color: Colors.white38),
+                  hintStyle: const TextStyle(color: AppColors.textTertiary),
                   filled: true,
                   fillColor: AppColors.surface2,
                   border: OutlineInputBorder(borderRadius: AppRadii.borderMedium, borderSide: BorderSide.none),
@@ -187,7 +187,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
+              child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),

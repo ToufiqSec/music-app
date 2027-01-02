@@ -1,12 +1,13 @@
 import '../../music/models/music_models.dart';
 
-/// Pure selection and display helpers for the Home screen Featured Hero Carousel.
+/// Pure selection and display helpers for the Home screen Featured Hero Slider.
 class FeaturedHeroSelector {
   FeaturedHeroSelector._();
 
-  static const int defaultMaxItems = 6;
+  /// Cycles through up to 10 featured tracks if available.
+  static const int defaultMaxItems = 10;
 
-  /// Selects up to [maxItems] unique tracks from [source] for the hero carousel.
+  /// Selects up to [maxItems] unique tracks from [source] for the hero slider.
   ///
   /// Prioritizes tracks with square high-res `saavncdn.com` artwork ahead of
   /// letterboxed video thumbnails while preserving relative order inside each group.

@@ -19,6 +19,7 @@ import '../widgets/update_dialog.dart';
 import '../widgets/twilight_scene_background.dart';
 import '../widgets/generated_cover_art.dart';
 import '../widgets/cascading_artwork.dart';
+import '../widgets/swarva_brand_logo.dart';
 import '../core/services/app_update_service.dart';
 import '../core/services/artwork_resolver.dart';
 import 'search_screen.dart';
@@ -80,7 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(err, style: const TextStyle(color: Colors.white, fontSize: 13)),
-          backgroundColor: AppColors.surface1,
+          backgroundColor: AppColors.swarvaBlack,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: AppRadii.borderMedium),
           margin: EdgeInsets.only(
@@ -91,7 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
           duration: const Duration(seconds: 5),
           action: SnackBarAction(
             label: 'Retry',
-            textColor: AppColors.primarySoft,
+            textColor: AppColors.swarvaSkyLight,
             onPressed: () {
               _audioProvider?.retryCurrentTrack();
             },
@@ -563,9 +564,61 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
   String _getUserGreeting(AuthProvider authProvider) {
     final name = authProvider.displayName.trim();
     if (name.isNotEmpty && name != 'Guest' && name != 'Music Lover') {
-      return 'Hey ${name.split(' ').first} !';
+      return 'Hey ${name.split(' ').first}!';
     }
-    return 'Welcome !';
+    return 'Welcome!';
+  }
+
+  IconData _filterChipIcon(String filter) {
+    switch (filter) {
+      case 'Sunday Suspense':
+      case 'Podcast':
+        return Icons.podcasts_rounded;
+      case 'Trending':
+        return Icons.star_rounded;
+      case 'Chill':
+        return Icons.spa_rounded;
+      case 'Late Night':
+        return Icons.nights_stay_rounded;
+      case 'Workout':
+        return Icons.fitness_center_rounded;
+      case 'Focus':
+        return Icons.center_focus_strong_rounded;
+      case AppStrings.freshPicksFilterLabel:
+      case 'Fresh Picks':
+        return Icons.local_fire_department_rounded;
+      default:
+        return Icons.music_note_rounded;
+    }
+  }
+
+  Widget _buildSectionHeading(String title) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 3.5,
+          height: 18,
+          decoration: BoxDecoration(
+            color: AppColors.swarvaSky,
+            borderRadius: BorderRadius.circular(999),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.h3.copyWith(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.2,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -583,7 +636,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
           SnackBar(
             content: Row(
               children: [
-                const Icon(Icons.info_outline_rounded, color: Colors.amber, size: 20),
+                const Icon(Icons.info_outline_rounded, color: AppColors.swarvaSkyLight, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -593,7 +646,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                 ),
               ],
             ),
-            backgroundColor: AppColors.surface1,
+            backgroundColor: AppColors.swarvaBlack,
             behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 3),
           ),
@@ -615,23 +668,20 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
         children: [
           const SizedBox(height: 12),
 
-          // 1. Top Header Bar (Liquid Glassmorphism: Greeting & Quick Controls)
+          // 1. Top Header Bar (SWARVA Brand Wordmark + Quick Controls)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    _getUserGreeting(authProvider),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.h2.copyWith(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primaryText,
-                      letterSpacing: -0.3,
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: const SwarvaBrandLogo(
+                      markHeight: 26,
+                      fontSize: 19,
                     ),
                   ),
                 ),
@@ -643,22 +693,40 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                   children: [
                     const ListenTogetherButton(),
                     const SizedBox(width: 8),
-                    _buildHeaderIconButton(
-                      icon: Icons.notifications_none_rounded,
-                      tooltip: 'Notifications',
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: const Text(
-                              'No new notifications',
-                              style: TextStyle(color: Colors.white),
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        _buildHeaderIconButton(
+                          icon: Icons.notifications_none_rounded,
+                          tooltip: 'Notifications',
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'No new notifications',
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                                backgroundColor: AppColors.swarvaBlack,
+                                duration: Duration(seconds: 1),
+                              ),
+                            );
+                          },
+                        ),
+                        Positioned(
+                          right: 2,
+                          top: 2,
+                          child: Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: AppColors.swarvaSky,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 1.5),
                             ),
-                            backgroundColor: AppColors.cardBg,
-                            duration: const Duration(seconds: 1),
                           ),
-                        );
-                      },
+                        ),
+                      ],
                     ),
                     const SizedBox(width: 8),
                     _buildHeaderIconButton(
@@ -679,26 +747,26 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
 
           const SizedBox(height: 14),
 
-          // Explore Search Bar (Liquid Glass Pill)
+          // Explore Search Bar (Soft Ice-Blue Pill + Sky-Blue Audio Wave Button)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: GestureDetector(
               onTap: widget.onNavigateToSearch,
               child: Container(
-                height: 48,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                height: 50,
+                padding: const EdgeInsets.only(left: 16, right: 6),
                 decoration: BoxDecoration(
-                  color: AppColors.cardBg.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(24),
+                  color: const Color(0xFFEDF4FC),
+                  borderRadius: BorderRadius.circular(25),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.10),
-                    width: 1,
+                    color: AppColors.cardBorder,
+                    width: 1.1,
                   ),
-                  boxShadow: [
+                  boxShadow: const [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.25),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
+                      color: Color(0x120B3B66),
+                      blurRadius: 12,
+                      offset: Offset(0, 4),
                     ),
                   ],
                 ),
@@ -706,16 +774,49 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                   children: [
                     const Icon(
                       Icons.search_rounded,
-                      color: AppColors.secondaryText,
-                      size: 20,
+                      color: AppColors.swarvaBlack,
+                      size: 21,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Search songs, artists, podcasts',
+                        'Search songs, artists, podcasts...',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.secondaryText,
-                          fontSize: 14,
+                          color: AppColors.textSecondary,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        widget.onNavigateToTab(2);
+                      },
+                      child: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            colors: [AppColors.swarvaSkyLight, AppColors.swarvaSkyDeep],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Color(0x3D0EA5E9),
+                              blurRadius: 10,
+                              offset: Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.graphic_eq_rounded,
+                          color: Colors.white,
+                          size: 20,
                         ),
                       ),
                     ),
@@ -727,7 +828,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
 
           const SizedBox(height: 14),
 
-          // 2. Filter / Mood Chips (Horizontal Scroll)
+          // 2. Filter / Mood Chips (Black Active Pill, Soft Ice-Blue Inactive Pills)
           SizedBox(
             height: 38,
             child: ListView.separated(
@@ -744,7 +845,6 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                     setState(() {
                       if (_activeFilter != filter) {
                         _activeFilter = filter;
-                        // Clear previous filter tracks immediately so banners never mismatch across filters
                         final nextCached = HomeSectionCacheStore.getCached(filter);
                         _quickPickTracks = nextCached?.quickPicks ?? [];
                         _carousel1Tracks = nextCached?.carousel1 ?? [];
@@ -759,29 +859,40 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                   },
                   child: AnimatedContainer(
                     duration: AppMotion.durationFast,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? AppColors.primarySoft
-                          : AppColors.surface1.withValues(alpha: 0.8),
+                          ? AppColors.swarvaBlack
+                          : const Color(0xFFEAF3FC),
                       borderRadius: AppRadii.borderPill,
                       border: Border.all(
                         color: isSelected
-                            ? AppColors.primarySoft
-                            : AppColors.surface2,
+                            ? AppColors.swarvaBlack
+                            : AppColors.cardBorder,
                         width: 1,
                       ),
                     ),
-                    child: Text(
-                      filter,
-                      style: AppTextStyles.bodySmall.copyWith(
-                        color: isSelected
-                            ? AppColors.textPrimary
-                            : AppColors.textSecondary,
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.w500,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (filter != 'All') ...[
+                          Icon(
+                            _filterChipIcon(filter),
+                            size: 14,
+                            color: isSelected ? Colors.white : AppColors.swarvaBlack,
+                          ),
+                          const SizedBox(width: 5),
+                        ],
+                        Text(
+                          filter,
+                          style: AppTextStyles.bodySmall.copyWith(
+                            color: isSelected ? Colors.white : AppColors.swarvaBlack,
+                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 );
@@ -789,9 +900,9 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             ),
           ),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
 
-          // 2. Swipeable Featured Hero Carousel & Sections according to Filter
+          // 2. Auto-Advancing Featured Hero Slider (2s interval, pauses on user swipe, never auto-plays audio)
           if (_activeFilter == 'All') ...[
             Builder(
               builder: (context) {
@@ -801,6 +912,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                 return FeaturedHeroCarousel(
                   key: const ValueKey('hero_carousel_All'),
                   items: heroSource,
+                  welcomeBannerAsset: 'assets/images/swarva_hero_banner.jpg',
                   isLoading: false,
                   onPlayTrack: (track, queue) {
                     audioProvider.playTrack(track, queue);
@@ -842,15 +954,11 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             const SizedBox(height: 20),
           ],
 
-          // 5. Jump Back In (Section 4 from prompt - Improved 2x3 Glass Cards)
+          // 5. Jump Back In (Section 4 - Improved 2x3 White Glass Cards)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: Text(
+            child: _buildSectionHeading(
               _activeFilter == 'All' ? 'Jump Back In' : '$_activeFilter Mixes',
-              style: AppTextStyles.h3.copyWith(
-                color: AppColors.primaryText,
-                fontWeight: FontWeight.bold,
-              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -868,13 +976,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Recommended Artists',
-                  style: AppTextStyles.h3.copyWith(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                Expanded(child: _buildSectionHeading('Recommended Artists')),
                 GestureDetector(
                   onTap: () async {
                     await Navigator.of(context).push(
@@ -1027,16 +1129,23 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
               height: 38,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.cardBg.withValues(alpha: 0.75),
+                color: AppColors.surface1,
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  width: 1,
+                  color: AppColors.cardBorder,
+                  width: 1.2,
                 ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x140B3B66),
+                    blurRadius: 10,
+                    offset: Offset(0, 3),
+                  ),
+                ],
               ),
               child: Center(
                 child: Icon(
                   icon,
-                  color: Colors.white,
+                  color: AppColors.swarvaBlack,
                   size: 19,
                 ),
               ),
@@ -1063,7 +1172,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
       fallbackContent = Text(
         initial,
         style: const TextStyle(
-          color: Colors.white,
+          color: AppColors.swarvaBlack,
           fontSize: 14,
           fontWeight: FontWeight.bold,
         ),
@@ -1072,7 +1181,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
       fallbackContent = const Icon(
         Icons.person_rounded,
         size: 19,
-        color: Colors.white,
+        color: AppColors.swarvaBlack,
       );
     }
 
@@ -1117,11 +1226,18 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
               height: targetSize,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.cardBg.withValues(alpha: 0.75),
+                color: AppColors.surface1,
                 border: Border.all(
-                  color: AppColors.pinkAccent.withValues(alpha: 0.5),
-                  width: 1.2,
+                  color: AppColors.swarvaSky,
+                  width: 1.8,
                 ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x1F0EA5E9),
+                    blurRadius: 8,
+                    offset: Offset(0, 2),
+                  ),
+                ],
               ),
               child: content,
             ),
@@ -1155,25 +1271,29 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Recently Played',
-                style: AppTextStyles.h3.copyWith(
-                  color: AppColors.primaryText,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              Expanded(child: _buildSectionHeading('Recently Played')),
               GestureDetector(
                 onTap: () => _showHistorySheet(context, audioProvider),
                 behavior: HitTestBehavior.opaque,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
-                  child: Text(
-                    'See all',
-                    style: AppTextStyles.caption.copyWith(
-                      color: AppColors.softPurple,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'See all',
+                        style: AppTextStyles.caption.copyWith(
+                          color: AppColors.swarvaBlack,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: AppColors.swarvaBlack,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1197,16 +1317,21 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: isPlayingThis
-                        ? AppColors.cardBg
-                        : AppColors.cardBg.withValues(alpha: 0.60),
+                    color: AppColors.surface1,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
                       color: isPlayingThis
-                          ? AppColors.pinkAccent.withValues(alpha: 0.5)
-                          : Colors.white.withValues(alpha: 0.06),
-                      width: 1,
+                          ? AppColors.swarvaSky
+                          : AppColors.cardBorder,
+                      width: isPlayingThis ? 1.4 : 1,
                     ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x120B3B66),
+                        blurRadius: 10,
+                        offset: Offset(0, 3),
+                      ),
+                    ],
                   ),
                   child: Row(
                     children: [
@@ -1292,17 +1417,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.h3.copyWith(
-                    color: AppColors.primaryText,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
+              Expanded(child: _buildSectionHeading(title)),
               GestureDetector(
                 onTap: () {
                   HapticFeedback.lightImpact();
@@ -1315,14 +1430,24 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                   child: Container(
                     constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                    child: Text(
-                      actionLabel,
-                      style: AppTextStyles.caption.copyWith(
-                        color: AppColors.softPurple,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                      ),
+                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          actionLabel,
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.swarvaBlack,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 16,
+                          color: AppColors.swarvaBlack,
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -1462,7 +1587,7 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                        icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
                         onPressed: () => Navigator.of(ctx).pop(),
                       ),
                     ],
@@ -1523,8 +1648,8 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.bodyMedium.copyWith(
-                              color: isPlayingThis ? AppColors.primarySoft : Colors.white,
-                              fontWeight: isPlayingThis ? FontWeight.bold : FontWeight.normal,
+                              color: isPlayingThis ? AppColors.swarvaSkyDeep : AppColors.textPrimary,
+                              fontWeight: isPlayingThis ? FontWeight.bold : FontWeight.w500,
                             ),
                           ),
                           subtitle: Text(
@@ -1781,28 +1906,21 @@ class _HomeDiscoveryViewState extends State<_HomeDiscoveryView> with WidgetsBind
             duration: AppMotion.durationFast,
             decoration: BoxDecoration(
               color: isCurrent
-                  ? const Color(0xFF241D3B)
-                  : AppColors.cardBg.withValues(alpha: 0.85),
+                  ? const Color(0xFFE0F2FE)
+                  : AppColors.surface1,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: isCurrent
-                    ? AppColors.pinkAccent.withValues(alpha: 0.6)
-                    : Colors.white.withValues(alpha: 0.08),
-                width: 1.2,
+                    ? AppColors.swarvaSky
+                    : AppColors.cardBorder,
+                width: isCurrent ? 1.4 : 1.0,
               ),
-              boxShadow: [
-                if (isCurrent)
-                  BoxShadow(
-                    color: AppColors.deepPurple.withValues(alpha: 0.35),
-                    blurRadius: 12,
-                    offset: const Offset(0, 2),
-                  )
-                else
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.20),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x140B3B66),
+                  blurRadius: 10,
+                  offset: Offset(0, 3),
+                ),
               ],
             ),
             child: ClipRRect(

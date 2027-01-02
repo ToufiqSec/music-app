@@ -1,30 +1,27 @@
 import 'package:flutter/material.dart';
 
-/// Exact elevation, shadow and glass tokens from Section 6 of Universal UI Design System: Twilight Calm.
+/// Soft sky-blue-tinted elevation, shadow, and frosted-white glass tokens for SWARVA.
 class AppShadows {
-  // shadowSoft: color #1A1240 at 35% opacity, blur 24, offset (0, 8), spread 0.
   static const BoxShadow shadowSoft = BoxShadow(
-    color: Color(0x591A1240),
-    blurRadius: 24.0,
+    color: Color(0x1F0B3B66),
+    blurRadius: 22.0,
     offset: Offset(0, 8),
     spreadRadius: 0.0,
   );
 
-  // shadowFloat: color #1A1240 at 45% opacity, blur 32, offset (0, 12), spread 0.
   static const BoxShadow shadowFloat = BoxShadow(
-    color: Color(0x731A1240),
-    blurRadius: 32.0,
-    offset: Offset(0, 12),
-    spreadRadius: 0.0,
+    color: Color(0x2B0284C7),
+    blurRadius: 28.0,
+    offset: Offset(0, 10),
+    spreadRadius: -2.0,
   );
 
-  // Glass specifications
+  // Frosted white glass specifications
   static const double glassBlurSigma = 20.0;
-  static const Color glassFill = Color(0x1AFFFFFF); // #FFFFFF at 10%
-  static const Color glassBorderColor = Color(0x2EFFFFFF); // #FFFFFF at 18%
-  static const double glassBorderWidth = 1.0;
+  static const Color glassFill = Color(0xE8FFFFFF);
+  static const Color glassBorderColor = Color(0xFFD6E6F5);
+  static const double glassBorderWidth = 1.1;
 
-  // Semantic card shadows
   static List<BoxShadow> get card => const [shadowSoft];
   static const BoxShadow cardShadow = shadowSoft;
 }

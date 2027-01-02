@@ -4,6 +4,7 @@ import 'package:music_app/features/home/hero_carousel/featured_hero_carousel.dar
 import 'package:music_app/features/home/hero_carousel/featured_hero_selector.dart';
 import 'package:music_app/features/home/hero_carousel/hero_carousel_card.dart';
 import 'package:music_app/features/music/models/music_models.dart';
+import 'package:music_app/widgets/swarva_brand_logo.dart';
 
 void main() {
   YoutubeTrack makeTrack(
@@ -30,6 +31,15 @@ void main() {
       );
     });
 
+    test('defaultMaxItems cycles up to 10 songs when available', () {
+      expect(FeaturedHeroSelector.defaultMaxItems, equals(10));
+      final twelve = List.generate(12, (i) => makeTrack('id_$i', 'Song $i'));
+      final selected = FeaturedHeroSelector.selectItems(twelve);
+      expect(selected.length, equals(10));
+      expect(selected.first.id, equals('id_0'));
+      expect(selected.last.id, equals('id_9'));
+    });
+
     test('deduplicates by ID, prefers saavncdn covers, and caps at maxItems', () {
       final tracks = [
         makeTrack('1', 'One', thumbnailUrl: 'https://i.ytimg.com/vi/1/hqdefault.jpg'),
@@ -54,7 +64,17 @@ void main() {
     });
   });
 
-  group('FeaturedHeroCarousel widget', () {
+  group('SWARVA branding & slider behavior', () {
+    testWidgets('SwarvaBrandLogo renders exact SWARVA spelling', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: SwarvaBrandLogo()),
+        ),
+      );
+      expect(find.text('SWARVA'), findsOneWidget);
+      expect(find.textContaining('Muarva'), findsNothing);
+    });
+
     test('computeCardHeight returns roughly 55-60% of 360px phone width', () {
       final height = FeaturedHeroCarousel.computeCardHeight(360);
       expect(height, inInclusiveRange(360 * 0.55, 360 * 0.60));
@@ -67,6 +87,7 @@ void main() {
             body: FeaturedHeroCarousel(
               items: const [],
               isLoading: true,
+              enableAutoPlay: false,
               onPlayTrack: (_, __) {},
             ),
           ),
@@ -86,6 +107,7 @@ void main() {
             body: FeaturedHeroCarousel(
               items: const [],
               isLoading: false,
+              enableAutoPlay: false,
               onPlayTrack: (_, __) {},
             ),
           ),
@@ -96,7 +118,7 @@ void main() {
       expect(tester.getSize(find.byKey(const ValueKey('hero_carousel_empty'))).height, equals(0));
     });
 
-    testWidgets('renders single item cleanly and invokes playback callback on tap', (tester) async {
+    testWidgets('renders single item cleanly and invokes playback callback on tap only', (tester) async {
       YoutubeTrack? playedTrack;
       List<YoutubeTrack>? playedQueue;
       final track = makeTrack('only1', 'Tum Hi Ho', artist: 'Arijit Singh');
@@ -118,13 +140,61 @@ void main() {
       expect(find.byKey(const ValueKey('hero_carousel_single')), findsOneWidget);
       expect(find.byKey(const ValueKey('hero_page_indicator')), findsNothing);
       expect(find.text('Tum Hi Ho'), findsOneWidget);
-      // Missing artwork shows neutral placeholder with first letter of title
       expect(find.text('T'), findsOneWidget);
+      expect(playedTrack, isNull);
 
       await tester.tap(find.byKey(const ValueKey('hero_card_play_button')));
       await tester.pump();
       expect(playedTrack?.id, equals('only1'));
       expect(playedQueue?.length, equals(1));
+    });
+
+    testWidgets('auto-advances every 2 seconds, pauses on user swipe, and never auto-plays audio', (tester) async {
+      int playCalls = 0;
+      final items = [
+        makeTrack('t1', 'First Track', artist: 'Artist One'),
+        makeTrack('t2', 'Second Track', artist: 'Artist Two'),
+        makeTrack('t3', 'Third Track', artist: 'Artist Three'),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: FeaturedHeroCarousel(
+              items: items,
+              enableAutoPlay: true,
+              onPlayTrack: (_, __) => playCalls++,
+            ),
+          ),
+        ),
+      );
+
+      // Starts at slide 0, zero audio playback
+      expect(tester.getSize(find.byKey(const ValueKey('hero_dot_0'))).width, greaterThan(15));
+      expect(playCalls, equals(0));
+
+      // After 2 seconds, automatically advances smoothly to slide 1
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byKey(const ValueKey('hero_dot_1'))).width, greaterThan(15));
+      expect(playCalls, equals(0));
+
+      // After another 2 seconds, advances to slide 2
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byKey(const ValueKey('hero_dot_2'))).width, greaterThan(15));
+      expect(playCalls, equals(0));
+
+      // User manually swipes back to slide 1 -> autoplay MUST pause
+      await tester.drag(find.byType(PageView), const Offset(280, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byKey(const ValueKey('hero_dot_1'))).width, greaterThan(15));
+
+      // Wait 6 seconds (3 intervals) -> must STAY on slide 1 (autoplay paused!)
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byKey(const ValueKey('hero_dot_1'))).width, greaterThan(15));
+      expect(playCalls, equals(0));
     });
 
     testWidgets('supports snapping swipe, active dot update, and no overflow on 360px phone', (tester) async {
@@ -144,6 +214,7 @@ void main() {
           home: Scaffold(
             body: FeaturedHeroCarousel(
               items: items,
+              enableAutoPlay: false,
               onPlayTrack: (t, _) => playedTrack = t,
             ),
           ),
@@ -154,15 +225,12 @@ void main() {
       expect(find.byKey(const ValueKey('hero_carousel_multi')), findsOneWidget);
       expect(find.byKey(const ValueKey('hero_page_indicator')), findsOneWidget);
 
-      // Verify PageView viewportFraction is ~0.85
       final pageView = tester.widget<PageView>(find.byType(PageView));
       expect(pageView.controller?.viewportFraction, closeTo(0.85, 0.001));
 
-      // Active dot 0 starts wider than inactive dot 1
       expect(tester.getSize(find.byKey(const ValueKey('hero_dot_0'))).width, greaterThan(15));
       expect(tester.getSize(find.byKey(const ValueKey('hero_dot_1'))).width, lessThan(10));
 
-      // Swipe horizontally to snap to page 1
       await tester.drag(find.byType(PageView), const Offset(-280, 0));
       await tester.pumpAndSettle();
 
@@ -170,7 +238,6 @@ void main() {
       expect(tester.getSize(find.byKey(const ValueKey('hero_dot_1'))).width, greaterThan(15));
       expect(tester.getSize(find.byKey(const ValueKey('hero_dot_0'))).width, lessThan(10));
 
-      // Tapping the snapped card invokes playback for track t2
       await tester.tap(find.byKey(const ValueKey('hero_card_t2')));
       await tester.pump();
       expect(playedTrack?.id, equals('t2'));

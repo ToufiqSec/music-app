@@ -51,13 +51,20 @@ class ListenTogetherButton extends StatelessWidget {
               height: 38,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.cardBg.withValues(alpha: 0.75),
+                color: AppColors.surface1,
                 border: Border.all(
                   color: isInRoom
-                      ? AppColors.accentTeal.withValues(alpha: 0.6)
-                      : Colors.white.withValues(alpha: 0.12),
-                  width: 1,
+                      ? AppColors.swarvaSky
+                      : AppColors.cardBorder,
+                  width: 1.2,
                 ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x140B3B66),
+                    blurRadius: 10,
+                    offset: Offset(0, 3),
+                  ),
+                ],
               ),
               child: Stack(
                 alignment: Alignment.center,
@@ -65,7 +72,7 @@ class ListenTogetherButton extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.speaker_group_rounded,
-                    color: isInRoom ? AppColors.accentTeal : Colors.white,
+                    color: isInRoom ? AppColors.swarvaSkyDeep : AppColors.swarvaBlack,
                     size: size,
                   ),
                   if (isInRoom)

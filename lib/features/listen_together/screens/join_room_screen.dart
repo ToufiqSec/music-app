@@ -131,7 +131,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary, size: 20),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text('Join Room', style: AppTextStyles.h3),
@@ -186,7 +186,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                       keyboardType: TextInputType.text,
                       maxLength: 1,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: AppColors.textPrimary,
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
                         fontFamily: 'monospace',
@@ -249,7 +249,7 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
               // Display Name Input (For Guest or Custom Room Name)
               TextField(
                 controller: _nameController,
-                style: const TextStyle(color: Colors.white),
+                style: const TextStyle(color: AppColors.textPrimary),
                 decoration: InputDecoration(
                   labelText: 'Your Display Name in Room',
                   labelStyle: const TextStyle(color: AppColors.textSecondary),

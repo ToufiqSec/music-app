@@ -572,11 +572,10 @@ class _AlbumsScreenState extends State<AlbumsScreen>
             ],
           ),
           duration: const Duration(seconds: 2),
-          backgroundColor: AppColors.surface2,
+          backgroundColor: AppColors.swarvaBlack,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
-            side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
           ),
         ),
       );
@@ -1401,11 +1400,11 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                     width: 185,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: AppColors.surface1.withValues(alpha: 0.78),
+                      color: AppColors.surface1,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.09),
-                        width: 0.9,
+                        color: AppColors.cardBorder,
+                        width: 1.0,
                       ),
                     ),
                     child: Row(
@@ -1441,7 +1440,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  color: Colors.white,
+                                  color: AppColors.textPrimary,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -2082,7 +2081,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                 style: AppTextStyles.cardTitle.copyWith(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
-                  color: isActive ? AppColors.primarySoft : Colors.white,
+                  color: isActive ? AppColors.primarySoft : AppColors.textPrimary,
                   height: 1.25,
                 ),
               ),
@@ -2143,7 +2142,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                   border: Border.all(
                     color: isActive
                         ? AppColors.primarySoft.withValues(alpha: 0.7)
-                        : Colors.white.withValues(alpha: 0.08),
+                        : AppColors.cardBorder,
                     width: 0.9,
                   ),
                 ),
@@ -2172,7 +2171,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                       style: AppTextStyles.cardTitle.copyWith(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
-                        color: isActive ? AppColors.primarySoft : Colors.white,
+                        color: isActive ? AppColors.primarySoft : AppColors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -2208,7 +2207,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                             : Icons.play_circle_filled_rounded,
                         color: isActive
                             ? AppColors.primarySoft
-                            : Colors.white.withValues(alpha: 0.85),
+                            : AppColors.swarvaBlack,
                         size: 30,
                       ),
               ),
@@ -2343,7 +2342,7 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                 child: TextField(
                   controller: _searchController,
                   textInputAction: TextInputAction.search,
-                  style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                  style: const TextStyle(color: AppColors.textPrimary, fontSize: 13.5),
                   cursorColor: AppColors.primarySoft,
                   decoration: InputDecoration(
                     hintText: 'Search albums or artists...',
@@ -2386,15 +2385,15 @@ class _AlbumsScreenState extends State<AlbumsScreen>
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(AppRadii.md),
-                      borderSide: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.1),
+                      borderSide: const BorderSide(
+                        color: AppColors.cardBorder,
                         width: 1,
                       ),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(AppRadii.md),
-                      borderSide: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.1),
+                      borderSide: const BorderSide(
+                        color: AppColors.cardBorder,
                         width: 1,
                       ),
                     ),

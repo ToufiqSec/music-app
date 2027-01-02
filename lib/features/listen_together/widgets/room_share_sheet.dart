@@ -77,7 +77,7 @@ class RoomShareSheet extends StatelessWidget {
                 Text(
                   roomCode,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: AppColors.textPrimary,
                     fontSize: 34,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 8,
@@ -95,7 +95,7 @@ class RoomShareSheet extends StatelessWidget {
               Expanded(
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.textPrimary,
                     side: const BorderSide(color: AppColors.cardBorder),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(

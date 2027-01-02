@@ -2,10 +2,9 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_radii.dart';
 
-/// Floating Rounded Bottom Navigation Bar with Premium Pill Highlight.
-/// Adheres to WCAG AA accessibility with >=48dp touch targets and semantic labels.
+/// Floating frosted-white rounded Bottom Navigation Bar for SWARVA.
+/// Matches the white, sky-blue, and black reference UI with >=48dp touch targets.
 class TwilightBottomNavBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -23,38 +22,38 @@ class TwilightBottomNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bottomSafe = MediaQuery.of(context).padding.bottom;
-    const barHeight = 64.0;
+    const barHeight = 68.0;
 
     return Padding(
       padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
+        left: 14,
+        right: 14,
         bottom: bottomSafe > 0 ? bottomSafe : 10,
         top: 4,
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(32),
+        borderRadius: BorderRadius.circular(30),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
           child: Container(
             height: barHeight,
             decoration: BoxDecoration(
-              color: const Color(0xFF161228).withValues(alpha: 0.90),
-              borderRadius: BorderRadius.circular(32),
+              color: Colors.white.withValues(alpha: 0.94),
+              borderRadius: BorderRadius.circular(30),
               border: Border.all(
-                color: AppColors.primarySoft.withValues(alpha: 0.28),
-                width: 1.2,
+                color: AppColors.cardBorder,
+                width: 1.1,
               ),
-              boxShadow: [
+              boxShadow: const [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.45),
+                  color: Color(0x1F0B3B66),
                   blurRadius: 24,
-                  offset: const Offset(0, 8),
+                  offset: Offset(0, 8),
                 ),
                 BoxShadow(
-                  color: AppColors.primarySoft.withValues(alpha: 0.12),
+                  color: Color(0x140EA5E9),
                   blurRadius: 16,
-                  offset: const Offset(0, 2),
+                  offset: Offset(0, 2),
                 ),
               ],
             ),
@@ -81,37 +80,36 @@ class TwilightBottomNavBar extends StatelessWidget {
                         constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
                         alignment: Alignment.center,
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 250),
+                          duration: const Duration(milliseconds: 220),
                           curve: Curves.easeOutCubic,
-                          padding: EdgeInsets.symmetric(
-                            horizontal: isActive ? 18 : 10,
-                            vertical: 8,
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                           decoration: BoxDecoration(
                             color: isActive
-                                ? AppColors.primarySoft.withValues(alpha: 0.28)
+                                ? AppColors.swarvaSkyPale.withValues(alpha: 0.72)
                                 : Colors.transparent,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: isActive
-                                  ? AppColors.primarySoft.withValues(alpha: 0.65)
-                                  : Colors.transparent,
-                              width: 1.2,
-                            ),
-                            boxShadow: isActive
-                                ? [
-                                    BoxShadow(
-                                      color: AppColors.primarySoft.withValues(alpha: 0.35),
-                                      blurRadius: 12,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ]
-                                : null,
+                            borderRadius: BorderRadius.circular(18),
                           ),
-                          child: Icon(
-                            icons[index],
-                            size: 26,
-                            color: isActive ? Colors.white : AppColors.iconIdle,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                icons[index],
+                                size: 23,
+                                color: isActive ? AppColors.swarvaSky : AppColors.swarvaBlack,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                                  color: isActive ? AppColors.swarvaSkyDeep : AppColors.textSecondary,
+                                  height: 1.0,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
